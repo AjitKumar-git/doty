@@ -66,7 +66,7 @@ from src.cloud_sync import (
     wait_for_in_flight_uploads,
     detect_source_environment,
 )
-from training.train_v5_tpu_jax import (
+from training.train_doty_tpu_jax import (
     main as tpu_main,
     parse_args as tpu_parse_args,
 )

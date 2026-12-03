@@ -28,7 +28,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5
 from src.spheroid_optimizer import build_scmer_optimizer
 from src.corpus import format_stimulus_prompt, parse_model_output
 from experiments.minimal_tool_mvp.dataset_generator import TraceDatasetGenerator, ToolTrace

@@ -38,8 +38,8 @@ if WORKSPACE_ROOT not in sys.path:
 import jax
 import jax.numpy as jnp
 
-from src.spheroid_v5 import infer_v5_config_from_state_dict
-from src.jax.v5_model import (
+from src.doty_model import infer_v5_config_from_state_dict
+from src.jax.doty_model import (
     ModelConfigV5,
     deliberate_step,
     deliberate_cycles_jax,

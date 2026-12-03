@@ -69,7 +69,7 @@ This repository provides **over 211,000 total high-density training records** ac
 
 ## 🛡️ Why a Full Dictionary? (Preventing Rare Token Decay)
 
-In LLM fine-tuning, midtraining, and reasoning adaptation, training heavily concentrates on math, code, and common conversational tokens. Tokens that appear rarely in specialized reasoning benchmarks receive near-zero gradients. Under standard optimizer weight decay (e.g. AdamW with $\lambda = 0.01$ or SCMER), inactive token embeddings suffer from:
+In LLM fine-tuning, midtraining, and reasoning adaptation, training heavily concentrates on math, code, and common conversational tokens. Tokens that appear rarely in specialized reasoning benchmarks receive near-zero gradients. Under standard optimizer weight decay (e.g. AdamW with $\\lambda = 0.01$ or SCMER), inactive token embeddings suffer from:
 *   **Norm Shrinkage & Anisotropy Drift:** Inactive embedding rows shrink towards zero or collapse into narrow cones.
 *   **Catastrophic Forgetting of Rare Words:** The model unlearns obscure vocabulary, scientific terms, archaic lemmas, and specialized prefixes/suffixes.
 *   **Perplexity Spikes:** Inference perplexity explodes whenever rare or low-frequency words appear in context.

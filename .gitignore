@@ -73,3 +73,6 @@ target/
 tools/**/target/
 deploy/kaggle/**/dee
 
+
+# Build artifacts
+*.egg-info/

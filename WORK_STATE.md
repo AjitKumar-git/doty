@@ -1,15 +1,15 @@
 # Agent Work State & Activity Tracker
 
-> **Status**: 🟡 `IN_PROGRESS` | **Last Updated**: `2026-12-03T21:21:47.574197+05:30` | **Session**: `839aca76-69d3-4ab2-9271-e42f93b5e88c`
+> **Status**: 🟡 `IN_PROGRESS` | **Last Updated**: `2026-12-03T21:38:22.377911+05:30` | **Session**: `5a160b5f-34a3-4b3f-898c-e4e5387b7e73`
 
 ## Current / Active Objective
-**Goal**: start doty micro training on my huggingface deep dataset
+**Goal**: clean
 
 - **Phase**: `executing`
-- **Current Task**: Executed update_steps: update_steps
+- **Current Task**: Executed update_focus: update_focus
 
 ## Summary of Completed Work
-Started **`doty_micro`** training from scratch on your HuggingFace Deep datasets (`AjitKumar-Bio/DeepWeb`, `AjitKumar-Bio/DeepCode`, `AjitKumar-Bio/DeepMath`, `AjitKumar-Bio/DeepSynth`) on your local **RTX 3050** (`cuda:0`, `bfloat16`).
+Cleanup is complete:
 
 ## Modified Files
 - [`pyproject.toml`](pyproject.toml)
@@ -43,20 +43,24 @@ Started **`doty_micro`** training from scratch on your HuggingFace Deep datasets
 - [`src/rectified_streamer.py`](src/rectified_streamer.py)
 - [`colab/run_doty_colab.py`](colab/run_doty_colab.py)
 - [`colab/Doty_Colab_GPU.ipynb`](colab/Doty_Colab_GPU.ipynb)
+- [`scripts/data/upload_dictionary_to_hf.py`](scripts/data/upload_dictionary_to_hf.py)
+- [`src/cloud_sync.py`](src/cloud_sync.py)
+- [`tests/test_audit_remediations.py`](tests/test_audit_remediations.py)
+- [`tests/test_gpu_pipeline.py`](tests/test_gpu_pipeline.py)
 
 ## Recent Actions (Last 10)
 | Time | Tool | Details |
 | :--- | :--- | :--- |
-| `21:21:47` | `update_steps` | update_steps |
-| `21:21:42` | `run_command` | Check installed packages in .venv |
-| `21:21:41` | `write_file` | write_file |
-| `21:21:39` | `write_file` | write_file |
-| `21:21:37` | `update_focus` | update_focus |
-| `21:21:36` | `update_steps` | update_steps |
-| `21:21:34` | `run_command` | Find Python and pytest environments |
-| `21:21:33` | `read_file` | read_file |
-| `21:21:33` | `read_file` | read_file |
-| `21:21:30` | `run_command` | Run mandatory tests with uv |
+| `21:38:22` | `update_focus` | update_focus |
+| `21:38:16` | `run_command` | Check git remote, branch, and status |
+| `21:38:15` | `update_focus` | update_focus |
+| `21:37:55` | `update_focus` | update_focus |
+| `21:37:55` | `update_steps` | update_steps |
+| `21:37:49` | `run_command` | Run verified test subset after cleanup |
+| `21:36:25` | `run_command` | Verify scripts/data/ and compile check |
+| `21:36:23` | `update_focus` | update_focus |
+| `21:36:23` | `update_steps` | update_steps |
+| `21:36:16` | `run_command` | Remove locked-shell compact growth scripts |
 
 ---
 *This file is automatically maintained by `auto-work-tracker`. Other agents can parse `.agents/work_state.json` or inspect this file directly to resume or review progress.*

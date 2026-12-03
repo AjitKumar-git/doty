@@ -33,7 +33,7 @@ import jax.numpy as jnp
 import numpy as np
 import torch
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     generate_small_world_indices,
     deliberate_step,

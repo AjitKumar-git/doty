@@ -27,7 +27,7 @@ import numpy as np
 import torch
 from transformers import AutoTokenizer
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     deliberate_step,
     deliberate_cycles_jax,
@@ -207,7 +207,7 @@ def run_phase_1(params, cfg, buffers, prompts, targets):
     B = prompts.shape[0]
     total_prompt_L = prompts.shape[1]
     prompt_valid = (prompts != 0)[:, None, None, :]
-    from src.jax.v5_model import encode_sensory
+    from src.jax.doty_model import encode_sensory
     sensory_flux, sensory_kv = encode_sensory(params, prompts, config=cfg, pos_offset=0, attn_mask=prompt_valid)
 
     # Prompt flux
@@ -465,7 +465,7 @@ def run_phase_3(params, cfg, buffers, prompts, targets):
     B = 1
     total_prompt_L = prompts.shape[1]
     prompt_valid = (prompts[:1] != 0)[:, None, None, :]
-    from src.jax.v5_model import encode_sensory
+    from src.jax.doty_model import encode_sensory
     sensory_flux, sensory_kv = encode_sensory(params, prompts[:1], config=cfg, pos_offset=0, attn_mask=prompt_valid)
 
     p_flux = sensory_flux[:, -1, :]

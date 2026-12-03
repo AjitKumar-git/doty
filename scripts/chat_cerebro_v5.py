@@ -125,7 +125,7 @@ class CerebroChatSession:
 
         # Sensory Afference ReAct Loop: Ground Answer in Tool Observation
         if res.get("action"):
-            from src.tools.tool_dispatcher import execute_action
+            from src.tools.unified_tool_dispatcher import execute_action
             act = res["action"]
             obs = execute_action(act)
             if obs and not obs.startswith("[Tool Error"):
@@ -173,7 +173,7 @@ class CerebroChatSession:
 
         # Sensory Afference ReAct Loop: Execute Action and Ground Answer
         if parsed.get("tool_calls"):
-            from src.tools.tool_dispatcher import execute_action
+            from src.tools.unified_tool_dispatcher import execute_action
             tool_results = []
             for act in parsed["tool_calls"]:
                 tool_res = execute_action(act)
@@ -373,7 +373,7 @@ def interactive_chat_loop(checkpoint_path: str, thinking_cycles: int = 4, temper
                     print(f"\n┌─ ⚡ {title} {'─' * dash_count}")
                     for line in act.splitlines():
                         print(f"│  {line}")
-                    from src.tools.tool_dispatcher import execute_action
+                    from src.tools.unified_tool_dispatcher import execute_action
                     cached_results = parsed.get("tool_results") or []
                     tool_res = cached_results[0] if cached_results else execute_action(act)
                     if tool_res and tool_res != act and not tool_res.startswith("[Tool Error"):

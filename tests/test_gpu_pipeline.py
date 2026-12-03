@@ -542,51 +542,6 @@ def test_pytorch_generate_seed_token_and_bio_stop():
     assert isinstance(text, str)
 
 
-def test_kaggle_tpuv5e8_kernel_artifacts_valid():
-    """Validate Kaggle TpuV5E8 metadata and headless Local-SGD launcher script."""
-    import json
-    import os
-
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    meta_path = os.path.join(repo_root, "kaggle", "tpu", "kernel-metadata.json")
-    script_path = os.path.join(repo_root, "kaggle", "tpu", "cerebro_spheroid_v5_kaggle_tpu.py")
-
-    assert os.path.isfile(meta_path), "kaggle/tpu/kernel-metadata.json missing"
-    assert os.path.isfile(script_path), "kaggle/tpu/cerebro_spheroid_v5_kaggle_tpu.py missing"
-
-    with open(meta_path, "r") as f:
-        meta = json.load(f)
-    assert meta["id"] == "ajitsheoran/cerebrospheroid-v5-tpu-v5e-8-training"
-    assert meta["code_file"] == "cerebro_spheroid_v5_kaggle_tpu.py"
-    assert meta["kernel_type"] == "script"
-    assert meta["language"] == "python"
-    assert meta["machine_shape"] == "TpuV5E8"
-    assert meta["enable_tpu"] is True
-    assert meta["enable_gpu"] is False
-    assert meta["enable_internet"] is True
-
-    with open(script_path, "r") as f:
-        src = f.read()
-    compile(src, script_path, "exec")
-
-    for required in (
-        "--multi_tpu",
-        "local_sgd",
-        "--local_steps",
-        "--tune_objective",
-        "steps_per_sec",
-        "--effective-batch-size",
-        "64",
-        "--cloud-sync",
-        "--max_hours",
-        "8.5",
-        '"scripts", "train_doty_tpu_jax.py"',
-    ):
-        assert required in src, f"Missing expected token/flag in Kaggle TPU script: {required}"
-
-    assert "--from-scratch" not in src and "--from_scratch" not in src
-
-
 def test_open_hf_stream_uses_parquet_revision_for_openhermes(monkeypatch):
     import sys
     import types

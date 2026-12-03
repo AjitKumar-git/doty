@@ -56,7 +56,7 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
 from src.hf_utils import setup_hf_token, get_hf_token
 
 

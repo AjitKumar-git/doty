@@ -29,60 +29,75 @@ Unified functional namespace providing modular isolation across core subsystems:
    - Factual table grounding and knowledge retrieval.
 """
 
-# Functional Subsystem Aliases / Namespaces
-from . import cloud_sync as cloud
-from . import rectified_streamer as streamer
-from . import corpus
-from . import elastic_window
-from . import hf_utils
-from . import doty_model as model
-from . import spheroid_optimizer as optimizer
-from . import agentic_harness as agentic
-from . import jax
+import importlib
+from typing import Any, Dict, Tuple
 
-# Primary Functional Exports
-from .cloud_sync import (
-    push_checkpoint,
-    push_checkpoint_async,
-    pull_checkpoint,
-    get_sync_token,
-    notify_training_start,
-    push_remote_token_tracker,
-    fetch_remote_token_tracker,
-    clear_remote_tokens,
-)
-from .hf_utils import (
-    get_hf_token,
-    fetch_hf_token_from_website,
-)
-from .rectified_streamer import (
-    RectifiedContiguousPretrainStreamer,
-)
-from .spheroid_optimizer import (
-    SCMEROptimizer,
-    newton_schulz5,
-    build_scmer_optimizer,
-)
-from .cortical_expansion import (
-    build_cortical_expansion_masks,
-    apply_net2net_cortical_init,
-    generate_expanded_tract_wiring,
-    count_cortical_expansion_params,
-    compute_cortical_anneal_factor,
-)
-from .cerebro_reward_model import (
-    CerebroExplorationRewardModel,
-    CerebroCuriosityRND,
-    ConcentricManifoldExplorer,
-)
-from .agentic_harness import (
-    AgenticSpheroidHarness,
-    SandboxedToolExecutor,
-    execute_agentic_tool,
-)
-from .factual_knowledge_engine import (
-    FactualKnowledgeEngine,
-)
+_SUBMODULE_ALIASES: Dict[str, str] = {
+    "cloud": "cloud_sync",
+    "streamer": "rectified_streamer",
+    "corpus": "corpus",
+    "elastic_window": "elastic_window",
+    "hf_utils": "hf_utils",
+    "model": "doty_model",
+    "optimizer": "spheroid_optimizer",
+    "agentic": "agentic_harness",
+    "jax": "jax",
+}
+
+_LAZY_EXPORTS: Dict[str, Tuple[str, str]] = {
+    # cloud_sync
+    "push_checkpoint": ("cloud_sync", "push_checkpoint"),
+    "push_checkpoint_async": ("cloud_sync", "push_checkpoint_async"),
+    "pull_checkpoint": ("cloud_sync", "pull_checkpoint"),
+    "get_sync_token": ("cloud_sync", "get_sync_token"),
+    "notify_training_start": ("cloud_sync", "notify_training_start"),
+    "push_remote_token_tracker": ("cloud_sync", "push_remote_token_tracker"),
+    "fetch_remote_token_tracker": ("cloud_sync", "fetch_remote_token_tracker"),
+    "clear_remote_tokens": ("cloud_sync", "clear_remote_tokens"),
+    # hf_utils
+    "get_hf_token": ("hf_utils", "get_hf_token"),
+    "fetch_hf_token_from_website": ("hf_utils", "fetch_hf_token_from_website"),
+    # rectified_streamer
+    "RectifiedContiguousPretrainStreamer": ("rectified_streamer", "RectifiedContiguousPretrainStreamer"),
+    # spheroid_optimizer
+    "SCMEROptimizer": ("spheroid_optimizer", "SCMEROptimizer"),
+    "newton_schulz5": ("spheroid_optimizer", "newton_schulz5"),
+    "build_scmer_optimizer": ("spheroid_optimizer", "build_scmer_optimizer"),
+    # cortical_expansion
+    "build_cortical_expansion_masks": ("cortical_expansion", "build_cortical_expansion_masks"),
+    "apply_net2net_cortical_init": ("cortical_expansion", "apply_net2net_cortical_init"),
+    "generate_expanded_tract_wiring": ("cortical_expansion", "generate_expanded_tract_wiring"),
+    "count_cortical_expansion_params": ("cortical_expansion", "count_cortical_expansion_params"),
+    "compute_cortical_anneal_factor": ("cortical_expansion", "compute_cortical_anneal_factor"),
+    # cerebro_reward_model
+    "CerebroExplorationRewardModel": ("cerebro_reward_model", "CerebroExplorationRewardModel"),
+    "CerebroCuriosityRND": ("cerebro_reward_model", "CerebroCuriosityRND"),
+    "ConcentricManifoldExplorer": ("cerebro_reward_model", "ConcentricManifoldExplorer"),
+    # agentic_harness
+    "AgenticSpheroidHarness": ("agentic_harness", "AgenticSpheroidHarness"),
+    "SandboxedToolExecutor": ("agentic_harness", "SandboxedToolExecutor"),
+    "execute_agentic_tool": ("agentic_harness", "execute_agentic_tool"),
+    # factual_knowledge_engine
+    "FactualKnowledgeEngine": ("factual_knowledge_engine", "FactualKnowledgeEngine"),
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _SUBMODULE_ALIASES:
+        mod = importlib.import_module(f".{_SUBMODULE_ALIASES[name]}", __name__)
+        globals()[name] = mod
+        return mod
+    if name in _LAZY_EXPORTS:
+        submod_name, attr_name = _LAZY_EXPORTS[name]
+        mod = importlib.import_module(f".{submod_name}", __name__)
+        val = getattr(mod, attr_name)
+        globals()[name] = val
+        return val
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))
 
 __all__ = [
     # Namespaces

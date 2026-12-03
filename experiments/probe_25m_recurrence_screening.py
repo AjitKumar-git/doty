@@ -32,8 +32,8 @@ import jax
 import jax.numpy as jnp
 from jax import lax
 
-from src.spheroid_v5 import ModelConfigV5
-from src.jax.v5_model import (
+from src.doty_model import ModelConfigV5
+from src.jax.doty_model import (
     init_params_v5,
     deliberate_step,
     deliberate_cycles_jax,

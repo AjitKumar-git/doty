@@ -24,7 +24,7 @@ from jax import lax
 import numpy as np
 import torch
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     deliberate_step,
     emit_step,

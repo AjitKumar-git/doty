@@ -455,9 +455,11 @@ def _ensure_bfloat16_checkpoint(file_path: str) -> None:
         else:
             if os.path.exists(tmp_out):
                 os.remove(tmp_out)
-            print(f"⚠️ [cloud_sync] Bare bfloat16 conversion produced invalid zip archive; keeping original {file_path}")
+            raise RuntimeError(f"Bare bfloat16 conversion produced invalid zip archive for {file_path}")
+    except RuntimeError:
+        raise
     except Exception as e:
-        print(f"⚠️ [cloud_sync] Warning during bare bfloat16 check: {e}")
+        raise RuntimeError(f"Bare bfloat16 verification/stripping failed for {file_path}: {e}") from e
 
 
 _ensure_bare_bf16_checkpoint = _ensure_bfloat16_checkpoint

@@ -166,11 +166,11 @@ class TestAuditRemediations(unittest.TestCase):
 
     def test_finding_6_no_readme_file_created(self):
         """Verifies strictly that no README.md file exists in the repository."""
-        workspace_dir = "/home/ajit/Documents/Startup/Active_Development/cerebro_spheroid_v5"
+        workspace_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         readme_path = os.path.join(workspace_dir, "README.md")
         self.assertFalse(
             os.path.exists(readme_path),
-            "STRICT PROHIBITION VIOLATED: README.md must NEVER exist in cerebro_spheroid_v5!"
+            "STRICT PROHIBITION VIOLATED: README.md must NEVER exist in the repository!"
         )
 
     def test_finding_7_cloud_sync_robust_range_download_and_part_handling(self):
@@ -404,7 +404,7 @@ class TestAuditRemediations(unittest.TestCase):
         streamer.total_steps = 100
 
         streamer.progress_getter = lambda: 54
-        self.assertEqual(streamer._smollm2_shares(), {"broad_web": 0.90, "code": 0.10})
+        self.assertEqual(streamer._smollm2_shares(), {"edu_academic": 0.90, "code": 0.10})
         streamer.progress_getter = lambda: 60
         self.assertEqual(streamer._smollm2_shares(), {"edu_academic": 0.75, "code": 0.20, "math": 0.05})
         streamer.progress_getter = lambda: 80

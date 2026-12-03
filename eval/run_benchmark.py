@@ -33,7 +33,7 @@ WORKSPACE_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if WORKSPACE_ROOT not in sys.path:
     sys.path.insert(0, WORKSPACE_ROOT)
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
 from src.agentic_harness import AgenticSpheroidHarness, ActionType, ACTION_NAMES
 from src.corpus import format_stimulus_prompt, format_motor_response, encode_no_special
 
@@ -111,7 +111,7 @@ def evaluate_benchmark(
     print(f"Loaded {len(prompts_data)} benchmark evaluation prompts.")
 
     # Load Model (auto-detect preset & architecture from checkpoint if available)
-    from src.spheroid_v5 import infer_v5_config_from_state_dict, load_v5_checkpoint_into_torch
+    from src.doty_model import infer_v5_config_from_state_dict, load_v5_checkpoint_into_torch
 
     ckpt = None
     if os.path.exists(checkpoint_path):

@@ -94,7 +94,7 @@ def main():
     ckpt_dir, bioflo_tok = setup_colab_environment()
 
     # Import training runner
-    from training.train_v5_tpu_jax import run_training
+    from training.train_doty_tpu_jax import run_training
 
     # Launch with verified production configuration
     from_scratch = os.environ.get("FROM_SCRATCH", "false").lower() in ("true", "1")
