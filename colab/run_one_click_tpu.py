@@ -1,38 +1,32 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-🧠 CerebroSpheroid V5: One-Click Cloud TPU Runner
-=================================================
+Doty v0.1 (doty_micro): One-Click Cloud TPU Runner
+==================================================
 Complete, self-contained one-click training script for Google Colab TPU v5e/lite.
 Automatically handles:
   1. Cloud TPU device verification (JAX + native TPU v5 lite MXU bfloat16)
-  2. Hugging Face Hub authentication (eliminates 429 rate limits)
+  2. Hugging Face Hub authentication (dynamically fetched from website vault)
   3. Bioflo.in cloud synchronization token setup
-  4. Repository synchronization to latest origin/main
-  5. Checkpoint directory resolution (local scratch storage, zero Google Drive dependency)
-  6. Autonomous resumption from highest step milestone or remote latest.pt
-  7. Pure 100% Loss-Bearing Contiguous Pretraining:
-     (85% FineWeb sample-10BT broad web + 15% Code The Stack v2 / Python code)
-     with contiguous unbroken sequence blocks and next-token supervision
-  8. Option A lightweight cloud sync (~229 MB weights-only, 2.9s non-blocking upload)
+  4. Checkpoint directory resolution (local scratch storage, zero Google Drive dependency)
+  5. Autonomous resumption from highest step milestone or remote latest.pt
+  6. Pure 100% Loss-Bearing Contiguous Pretraining (SmolLM2 4-stage curriculum)
+  7. Lightweight cloud sync (bare BF16 weights-only, non-blocking upload)
 """
 
+import argparse
 import os
 import sys
-import json
-import time
-import subprocess
-import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
 
-def setup_colab_environment():
+def setup_colab_environment(preset: str = "doty_micro"):
     """Configures system hugepages, TPU backend, Hugging Face auth, and directories."""
     print("=" * 80)
-    print("⚡ CEREBROSPHEROID V5: PURE JAX HIGH-THROUGHPUT CLOUD TPU RUNNER")
+    print(f"⚡ DOTY v0.1 ({preset}): PURE JAX HIGH-THROUGHPUT CLOUD TPU RUNNER")
     print("=" * 80)
 
     # 1. Enable Linux Transparent Hugepages
@@ -79,10 +73,10 @@ def setup_colab_environment():
 
     # 5. Resolve Local Checkpoint Directory (Zero Google Drive dependency, synced directly to bioflo.in)
     if os.path.exists("/content"):
-        ckpt_dir = "/content/checkpoints/v5_small_scratch"
+        ckpt_dir = f"/content/checkpoints/{preset}"
         print(f"📁 Checkpoint Destination: Colab Scratch Storage ({ckpt_dir})")
     else:
-        ckpt_dir = os.path.join(REPO_ROOT, "checkpoints", "v5_small_scratch")
+        ckpt_dir = os.path.join(REPO_ROOT, "checkpoints", preset)
         print(f"📁 Checkpoint Destination: Local Directory ({ckpt_dir})")
 
     os.makedirs(ckpt_dir, exist_ok=True)
@@ -91,43 +85,59 @@ def setup_colab_environment():
 
 
 def main():
-    ckpt_dir, bioflo_tok = setup_colab_environment()
+    parser = argparse.ArgumentParser(description="Doty v0.1 Cloud TPU Runner")
+    parser.add_argument(
+        "--preset",
+        type=str,
+        default=os.environ.get("PRESET", "doty_micro"),
+        choices=["doty_micro", "doty_small", "doty_medium", "doty_full", "doty_pyramid"],
+    )
+    parser.add_argument(
+        "--from-scratch",
+        action="store_true",
+        default=os.environ.get("FROM_SCRATCH", "false").lower() in ("true", "1"),
+    )
+    parser.add_argument("--target-tokens", type=int, default=int(os.environ.get("TARGET_TOKENS", str(1_000_000_000))))
+    parser.add_argument("--effective-batch-size", type=int, default=int(os.environ.get("EFFECTIVE_BATCH_SIZE", "128")))
+    parser.add_argument("--seq-len", type=int, default=int(os.environ.get("SEQ_LEN", "2048")))
+    parser.add_argument("--save-interval", type=int, default=int(os.environ.get("SAVE_INTERVAL", "100")))
+    parser.add_argument("--dataset-source", type=str, default=os.environ.get("DATASET_SOURCE", "pretrain"))
+    args = parser.parse_args()
+
+    ckpt_dir, bioflo_tok = setup_colab_environment(preset=args.preset)
 
     # Import training runner
     from training.train_doty_tpu_jax import run_training
 
-    # Launch with verified production configuration
-    from_scratch = os.environ.get("FROM_SCRATCH", "false").lower() in ("true", "1")
-    preset = os.environ.get("PRESET", "v5_compact")
     run_training(
-        preset=preset,                         # Model preset (default: v5_compact, 250M Params)
-        from_scratch=from_scratch,             # True: Clean start from Step 0; False: Resume
-        auto_tune=True,                        # Adopts verified B=32, remat=True (192,360 tok/s on TPU v5 lite)
-        force_tune=False,                      # Bypasses micro-benchmarks; adopts verified config
-        effective_batch_size=256,              # Effective batch size (gradient accumulation over optimal micro-batch)
-        save_interval=100,                     # Back up every 100 steps
-        target_tokens=41_400_000_000,          # 41.40 Billion Tokens target budget (15.7B + 15.7B + 5.0B + 5.0B)
-        dataset_source=os.environ.get("DATASET_SOURCE", "pretrain"),  # Pure Contiguous Pretraining (SmolLM2 4-stage curriculum: 90/10 -> 75/20/5 -> 70/20/10 -> 58/24/14/4)
+        preset=args.preset,                    # Model preset (default: doty_micro, ~37.6M params)
+        from_scratch=args.from_scratch,        # True: Clean start from Step 0; False: Resume
+        auto_tune=True,                        # Auto-tunes batch size & remat for active TPU
+        force_tune=False,                      # Bypasses micro-benchmarks when cached
+        effective_batch_size=args.effective_batch_size,
+        save_interval=args.save_interval,      # Back up every N steps
+        target_tokens=args.target_tokens,      # Default: 1.0B tokens for doty_micro
+        dataset_source=args.dataset_source,    # Pure Contiguous Pretraining (SmolLM2 4-stage curriculum)
         elastic_window=False,                  # Pure contiguous 100% loss-bearing sequences (zero prompt masking)
-        thinking_cycles=4,                     # Matches v5_compact preset deliberation depth
-        min_context_window=2048,               # Fixed 2048-token horizon from Step 0
-        context_curriculum=False,              # Fixed 2048-token horizon (no window ramp)
-        total_window=2048,                     # Max horizon
-        sensory_position_steps=2048,           # Learned position step horizon
-        max_phase_steps=2048,                  # Learned phase clock horizon
+        thinking_cycles=4,                     # Matches doty_micro preset deliberation depth
+        min_context_window=args.seq_len,       # Fixed horizon from Step 0
+        context_curriculum=False,              # Fixed horizon (no window ramp)
+        total_window=args.seq_len,             # Max horizon
+        sensory_position_steps=args.seq_len,   # Learned position step horizon
+        max_phase_steps=args.seq_len,          # Learned phase clock horizon
         checkpoint_dir=ckpt_dir,               # Checkpoint destination
         cloud_sync=True,                       # Bioflo.in bi-directional live sync
-        cloud_weights_only=True,               # Option A: ~229 MB lightweight fast uploads (2.9s)
+        cloud_weights_only=True,               # Bare BF16 weights-only fast uploads
         save_optimizer_state=True,             # Preserves Spheroid moments locally on disk
         cloud_token=bioflo_tok,
         resume_target="latest",                # Prioritizes latest checkpoint
         resume_warmup_steps=100,               # Smooth 100-step warmup on resume
         scmer_lambda=0.05,                     # SCMER anti-anisotropy regularizer strength
-        scmer_margin=0.12,                     # Cosine margin threshold m (3.04 sigma)
+        scmer_margin=0.12,                     # Cosine margin threshold m
         scmer_subsample=512,                   # Subsampled vocabulary rows per event
         scmer_pair_samples=8192,               # Subsampled unique token pairs
         run_id=os.environ.get("RUN_ID", None), # Explicit run identifier (or auto-generated and persistent)
-        scmer_interval=8,                      # SCMER execution interval (every 8 steps)
+        scmer_interval=16,                     # SCMER execution interval
     )
 
 
