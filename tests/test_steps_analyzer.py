@@ -8,7 +8,7 @@ curriculum-aware multi-stage step budgeting, and resumption token deficit recali
 
 import math
 import pytest
-from training.train_v5_tpu_jax import (
+from training.train_doty_tpu_jax import (
     calculate_curriculum_aware_target_steps,
     parse_args,
     run_training,
@@ -116,7 +116,7 @@ def test_context_curriculum_step_budgeting():
 
 def test_dynamic_calibration_preserves_curriculum_total_in_stage0():
     """Verify dynamic step calibration during Stage 0 keeps ~243k-245k total steps instead of 474k+."""
-    from training.train_v5_tpu_jax import calibrate_curriculum_total_steps
+    from training.train_doty_tpu_jax import calibrate_curriculum_total_steps
 
     target_budget = 15_700_000_000
     eff_batch_size = 64
@@ -176,7 +176,7 @@ def test_dynamic_calibration_preserves_curriculum_total_in_stage0():
 
 def test_dynamic_calibration_scales_empirically_and_adjusts_both_directions():
     """Verify empirical token density scales future curriculum stages and corrects both upward and downward."""
-    from training.train_v5_tpu_jax import (
+    from training.train_doty_tpu_jax import (
         calibrate_curriculum_total_steps,
         calculate_curriculum_window_tokens,
     )

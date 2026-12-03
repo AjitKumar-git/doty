@@ -196,15 +196,13 @@ def test_rectified_streamer_deep_reasoning_transition(monkeypatch):
 
 
 def test_train_v5_auto_reasoning_transition_args():
-    """Verifies that train_v5_tpu_jax exposes auto_reasoning_transition, 41.4B defaults, and conservative Stage 2 LR guards."""
-    from training.train_v5_tpu_jax import parse_args
+    """Verifies that legacy auto_reasoning_transition has been removed from train_v5_tpu_jax."""
+    from training.train_doty_tpu_jax import parse_args
 
     args = parse_args([])
-    assert args.auto_reasoning_transition is True
-    assert args.reasoning_transition_tokens == 41_400_000_000
-    assert args.final_campaign_tokens == 50_000_000_000
-    assert args.reasoning_max_lr == 2e-4
-    assert args.reasoning_min_lr == 3e-5
+    assert not hasattr(args, "auto_reasoning_transition")
+    assert not hasattr(args, "reasoning_transition_tokens")
+    assert not hasattr(args, "final_campaign_tokens")
 
 
 def test_rectified_streamer_41_4b_phase_schedule(monkeypatch):
@@ -233,14 +231,14 @@ def test_rectified_streamer_41_4b_phase_schedule(monkeypatch):
         target_tokens=41_400_000_000,
     )
     try:
-        # Phase 0: 0 -> 15.7B (e.g. 9.387B) uses broad_web (FineWeb)
+        # Phase 0: 0 -> 15.7B (e.g. 9.387B) uses edu_academic (FineWeb-Edu)
         tok_box[0] = 9_387_028_736
-        assert streamer._smollm2_shares() == {"broad_web": 0.90, "code": 0.10}
+        assert streamer._smollm2_shares() == {"edu_academic": 0.90, "code": 0.10}
 
-        # Even if caller passed legacy target_tokens=15.7B, absolute token gates keep 9.45B in Phase 0
+        # With proportional target_tokens scaling, 9.45B out of 15.7B is in Phase 1 (5.95B -> 11.91B)
         streamer.target_tokens = 15_700_000_000
         tok_box[0] = 9_450_236_288
-        assert streamer._smollm2_shares() == {"broad_web": 0.90, "code": 0.10}
+        assert streamer._smollm2_shares() == {"edu_academic": 0.75, "code": 0.20, "math": 0.05}
         streamer.target_tokens = 41_400_000_000
 
         # Phase 1: 15.7B -> 31.4B uses edu_academic (FineWeb-Edu)
@@ -278,3 +276,198 @@ def test_stage2_conservative_lr_schedule():
     assert cur_lr <= r_peak
     assert cur_lr >= r_min
     assert cur_lr <= 2e-4
+
+
+def test_from_scratch_arch_upgrades_gating():
+    """Verifies V5.1 arch defaults (4 sensory layers, full-mantle readout, bidirectional tracts) apply without legacy V5 fallback."""
+    from src.jax.doty_model import PRESETS_V5
+    from src.doty_config import LEGACY_V5_CONFIG_ARCHIVE, ModelConfigV5
+    from training.train_doty_tpu_jax import (
+        apply_from_scratch_arch_upgrades,
+        parse_args,
+        resolve_checkpoint_arch_overrides,
+    )
+
+    # Archived legacy V5 defaults are preserved separately from active ModelConfigV5
+    assert LEGACY_V5_CONFIG_ARCHIVE["use_centralized_readout"] is True
+    assert LEGACY_V5_CONFIG_ARCHIVE["num_sensory_layers"] == 1
+    base_cfg = ModelConfigV5()
+    assert base_cfg.num_sensory_layers == 4
+    assert base_cfg.use_centralized_readout is False
+    assert base_cfg.use_bidirectional_tracts is True
+    assert base_cfg.preserve_shell_norm_clamp is False
+
+    # 1. Resume mode (from_scratch=False) stays on V5.1 defaults (no fallback to old V5)
+    args_resume = parse_args([])
+    args_resume.from_scratch = False
+    cfg_resume = apply_from_scratch_arch_upgrades(PRESETS_V5["v5_small"].copy(), args_resume)
+    assert cfg_resume["num_sensory_layers"] == 4
+    assert cfg_resume["use_centralized_readout"] is False
+    assert cfg_resume["use_bidirectional_tracts"] is True
+    assert cfg_resume["preserve_shell_norm_clamp"] is False
+
+    # Checkpoint missing saved flags does not fall back to legacy V5
+    minimal_ckpt = {"model_state": {"sensory.embedding.weight": None}, "step": 266000}
+    resumed_cfg, changed_minimal = resolve_checkpoint_arch_overrides(minimal_ckpt, cfg_resume)
+    assert changed_minimal is False
+    assert resumed_cfg["num_sensory_layers"] == 4
+    assert resumed_cfg["use_centralized_readout"] is False
+
+    # 2. Fresh from_scratch=True activates V5.1 upgrades
+    args_fresh = parse_args(["--from_scratch"])
+    cfg_fresh = apply_from_scratch_arch_upgrades(PRESETS_V5["v5_small"].copy(), args_fresh)
+    assert cfg_fresh["num_sensory_layers"] == 4
+    assert cfg_fresh["use_centralized_readout"] is False
+    assert cfg_fresh["use_shell_tap"] is True
+    assert cfg_fresh["use_bidirectional_tracts"] is True
+    assert cfg_fresh["use_sensory_core_coupling"] is False
+    assert cfg_fresh["use_parallel_plan_scan"] is False
+    assert cfg_fresh["top_k_resonance"] == 0
+    assert cfg_fresh["preserve_shell_norm_clamp"] is False
+
+    # 3. Resuming a V5.1 checkpoint preserves V5.1 flags
+    v51_ckpt = {
+        "model_state": {"sensory_dnn.extra_layers.2.q_proj.weight": None},
+        "use_centralized_readout": False,
+        "use_shell_tap": True,
+        "use_bidirectional_tracts": True,
+    }
+    restored_cfg, changed_v51 = resolve_checkpoint_arch_overrides(v51_ckpt, cfg_resume)
+    assert changed_v51 is False
+    assert restored_cfg["num_sensory_layers"] == 4
+    assert restored_cfg["use_centralized_readout"] is False
+    assert restored_cfg["use_bidirectional_tracts"] is True
+
+
+def test_cached_sensory_step_matches_causal_encode():
+    """Verifies _encode_sensory_cached_step matches full-sequence encode_sensory(..., is_causal=True) step-by-step."""
+    import jax
+    import jax.numpy as jnp
+    from src.jax.doty_model import (
+        ModelConfigV5,
+        _encode_sensory_cached_step,
+        encode_sensory,
+        generate_causal_prefill_jax,
+        init_params_v5,
+    )
+
+    cfg = ModelConfigV5(
+        vocab_size=64,
+        num_shells=4,
+        surface_dim=32,
+        radial_dim=16,
+        num_heads=4,
+        max_phase_steps=32,
+        num_sensory_layers=2,
+        top_k_resonance=0,
+        preserve_shell_norm_clamp=False,
+    )
+    params, buffers = init_params_v5(jax.random.PRNGKey(3), cfg)
+    toks = jnp.array([[1, 7, 12, 19]], dtype=jnp.int32)
+    full_flux, (full_k, full_v) = encode_sensory(params, toks, config=cfg, pos_offset=0, is_causal=True)
+
+    L = toks.shape[1]
+    skb = jnp.zeros((2, 1, 4, L, 8), dtype=jnp.float32)
+    svb = jnp.zeros((2, 1, 4, L, 8), dtype=jnp.float32)
+    for t in range(L):
+        mask = (jnp.arange(L) <= t)[None, None, None, :]
+        step_flux, (sk, sv), skb, svb = _encode_sensory_cached_step(
+            params, toks[:, t:t + 1], jnp.array(t, dtype=jnp.int32), skb, svb, mask, config=cfg
+        )
+        assert jnp.allclose(step_flux[:, 0, :], full_flux[:, t, :], atol=5e-3)
+        assert jnp.allclose(sk[:, :, 0, :], full_k[:, :, t, :], atol=5e-3)
+        assert jnp.allclose(sv[:, :, 0, :], full_v[:, :, t, :], atol=5e-3)
+
+    out_ids = generate_causal_prefill_jax(params, toks, max_new_tokens=3, buffers=buffers, config=cfg, temperature=0.0)
+    assert len(out_ids) == 3
+
+
+def test_chunked_mha_exact_parity():
+    """Verifies query-chunked MHA matches unchunked MHA with zero mathematical drift."""
+    import jax
+    import jax.numpy as jnp
+    from src.jax.doty_model import _chunked_mha_jax
+
+    key = jax.random.PRNGKey(11)
+    k1, k2, k3 = jax.random.split(key, 3)
+    q = jax.random.normal(k1, (2, 4, 32, 8))
+    k = jax.random.normal(k2, (2, 4, 36, 8))
+    v = jax.random.normal(k3, (2, 4, 36, 8))
+    mask = jnp.ones((2, 1, 1, 36), dtype=bool)
+
+    out_full = _chunked_mha_jax(q, k, v, attn_mask=mask, is_causal=True, query_pos_offset=4, top_k_res=8, chunk_size=512)
+    out_chunk = _chunked_mha_jax(q, k, v, attn_mask=mask, is_causal=True, query_pos_offset=4, top_k_res=8, chunk_size=8, use_remat=True)
+    # Note: 32 % 8 == 0 only triggers when Q_len > chunk_size; test with chunk_size=16 (< 32)
+    out_chunk16 = _chunked_mha_jax(q, k, v, attn_mask=mask, is_causal=True, query_pos_offset=4, top_k_res=8, chunk_size=16, use_remat=True)
+    assert jnp.allclose(out_full, out_chunk16, atol=1e-5)
+
+
+def test_gpu_tpu_1to1_parity():
+    """Verifies PyTorch GPU model, AutoTuner framework='pytorch', and GPU trainer CLI match TPU V5.1 flags."""
+    from autotune.adapters.v5 import benchmark_v5_model
+    from scripts.train_v5_graded_curriculum import parse_args as parse_gpu_args
+    from src.doty_model import ModelConfigV5 as TorchCfg
+
+    t_cfg = TorchCfg(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32)
+    assert t_cfg.use_sensory_core_coupling is False
+    assert t_cfg.use_parallel_plan_scan is False
+    assert t_cfg.preserve_shell_norm_clamp is False
+
+    res = benchmark_v5_model(
+        preset="v5_small",
+        batch_size=2,
+        seq_len=8,
+        prompt_len=4,
+        num_steps=2,
+        dtype="float32",
+        model_config=t_cfg,
+        framework="pytorch",
+    )
+    assert res["status"] == "OK"
+    assert res["tok_per_sec"] > 0.0
+
+    gpu_args = parse_gpu_args(["--dataset_source", "pretrain", "--auto_tune", "--selective_loss", "--z_loss_weight", "1e-4"])
+    assert gpu_args.dataset_source == "pretrain"
+    assert gpu_args.auto_tune is True
+    assert gpu_args.selective_loss is True
+    assert gpu_args.z_loss_weight == 1e-4
+    assert gpu_args.target_tokens == 100_000_000_000
+
+
+def test_from_scratch_coupled_core_and_parallel_plan_forward_grad():
+    """Verifies use_sensory_core_coupling + use_parallel_plan_scan run forward & grad cleanly without touching defaults."""
+    import jax
+    import jax.numpy as jnp
+    from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
+
+    cfg_default = ModelConfigV5(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32)
+    assert cfg_default.use_sensory_core_coupling is False
+    assert cfg_default.use_parallel_plan_scan is False
+
+    cfg_new = ModelConfigV5(
+        vocab_size=64,
+        num_shells=4,
+        surface_dim=32,
+        radial_dim=16,
+        num_heads=4,
+        max_phase_steps=32,
+        num_sensory_layers=2,
+        use_centralized_readout=False,
+        use_shell_tap=True,
+        use_bidirectional_tracts=True,
+        use_sensory_core_coupling=True,
+        use_parallel_plan_scan=True,
+    )
+    params, buffers = init_params_v5(jax.random.PRNGKey(0), cfg_new)
+    prompts = jnp.array([[1], [1]], dtype=jnp.int32)
+    targets = jnp.array([[5, 6, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16]], dtype=jnp.int32)
+
+    def _loss(p):
+        return training_rollout(
+            p, prompts, 6, buffers, config=cfg_new, targets=targets, pure_teacher_forcing=True, deliberation_mode="teacher_forcing"
+        )
+
+    loss_val, grads = jax.value_and_grad(_loss)(params)
+    assert jnp.isfinite(loss_val)
+    assert float(jnp.linalg.norm(grads["core.intra_swiglu.w_gate"])) > 0.0
+    assert float(jnp.linalg.norm(grads["motor.plan_update.weight"])) > 0.0

@@ -5,7 +5,7 @@ CerebroSpheroid V5: Script Catalog & Functional Registry
 Scripts in this directory are cataloged and tracked by their functional domain:
 
 1. OPERATIONAL & LAUNCHERS:
-   - `train_v5_tpu_jax.py`: Unified CLI forwarding launcher to `training.train_v5_tpu_jax`.
+   - `train_doty_tpu_jax.py`: Unified CLI forwarding launcher to `training.train_doty_tpu_jax`.
    - `auto_tune_tpu.py`: Standalone CLI for accelerator probing, ladder benchmarking, and caching.
    - `patch_colab_notebooks.py`: Synchronizes Colab notebooks with canonical 3-step execution flow.
    - `launch_kaggle_tpu.py`: TPU v5 lite / v3-8 launcher for Kaggle environments.

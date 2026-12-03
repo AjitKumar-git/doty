@@ -11,7 +11,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     PRESETS_V5,
     init_params_v5,
@@ -24,7 +24,7 @@ from src.jax.spheroid_optimizer import (
     build_train_step_spheroid,
 )
 from src.jax.data_streamer import LinguisticDataStreamer
-from training.train_v5_tpu_jax import adapt_and_load_checkpoint_weights
+from training.train_doty_tpu_jax import adapt_and_load_checkpoint_weights
 
 
 def test_v5_test_config_initialization():
@@ -97,7 +97,7 @@ def test_spheroid_optimizer_train_step():
 
 def test_jax_contractive_deliberation_scale_conservation():
     """Verifies that deliberate_cycles_jax preserves shell scale norms under contractive deliberation."""
-    from src.jax.v5_model import deliberate_cycles_jax
+    from src.jax.doty_model import deliberate_cycles_jax
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     assert cfg.use_contractive_deliberation is True
     params, buffers = init_params_v5(jax.random.PRNGKey(77), cfg)
@@ -149,7 +149,7 @@ def test_causal_kv_no_leakage_and_monotonic_descent():
 
     # Direct causal non-leakage check: identical prefix [0..2] with different future token at step 3
     # must produce identical logits on steps 0, 1, 2 and identical masked loss when step 3 has weight 0.
-    from src.jax.v5_model import training_rollout
+    from src.jax.doty_model import training_rollout
     logits_a = training_rollout(
         params, prompts, target_len=4, buffers=buffers, config=cfg,
         feedback_tokens=targets_a, sampling_p=1.0, pure_teacher_forcing=True,
@@ -195,7 +195,7 @@ def test_legacy_checkpoint_weight_transfer_and_continuity():
     import torch
     import jax
     import jax.numpy as jnp
-    from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+    from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
     from src.jax.checkpoint import adapt_and_load_checkpoint_weights
 
     cfg = ModelConfigV5(
@@ -252,7 +252,7 @@ def test_radial_shell_magnitude_hierarchy_preserved():
     """Verifies P1 Pre-Norm preserves distinct per-shell magnitudes and P5 outward projection works."""
     import jax
     import jax.numpy as jnp
-    from src.jax.v5_model import ModelConfigV5, init_params_v5, deliberate_step
+    from src.jax.doty_model import ModelConfigV5, init_params_v5, deliberate_step
 
     cfg = ModelConfigV5(
         vocab_size=64,
@@ -289,8 +289,8 @@ def test_recency_weighted_prompt_order_sensitivity():
     import torch
     import jax
     import jax.numpy as jnp
-    from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
-    from src.spheroid_v5 import ModelConfigV5 as TorchCfg, CerebroSpheroidV5
+    from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
+    from src.doty_model import ModelConfigV5 as TorchCfg, CerebroSpheroidV5
 
     cfg = ModelConfigV5(
         vocab_size=64,
@@ -332,7 +332,7 @@ def test_bfloat16_norms_and_scalars_update_under_spheroid_optimizer():
     """Verifies float32 master weights & norm exclusion prevent BF16 ULP parameter freezing."""
     import jax
     import jax.numpy as jnp
-    from src.jax.v5_model import ModelConfigV5, init_params_v5
+    from src.jax.doty_model import ModelConfigV5, init_params_v5
     from src.jax.spheroid_optimizer import (
         is_manifold_operator,
         init_spheroid_opt_state,
@@ -388,9 +388,9 @@ def test_preshifted_feedback_no_double_shift_and_pytorch_causality(monkeypatch):
     import torch
     import jax
     import jax.numpy as jnp
-    from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+    from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
     from src.jax.data_streamer import LinguisticDataStreamer
-    from src.spheroid_v5 import ModelConfigV5 as TorchCfg, CerebroSpheroidV5
+    from src.doty_model import ModelConfigV5 as TorchCfg, CerebroSpheroidV5
 
     cfg = ModelConfigV5(
         vocab_size=64,
@@ -582,7 +582,7 @@ def test_bundled_tokenizer_single_bio_delimiters():
 
 
 def test_v5_generation_seed_token_parity():
-    from src.jax.v5_model import ModelConfigV5, PRESETS_V5, init_params_v5, training_rollout
+    from src.jax.doty_model import ModelConfigV5, PRESETS_V5, init_params_v5, training_rollout
 
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     params, buffers = init_params_v5(jax.random.PRNGKey(99), cfg)
@@ -626,7 +626,7 @@ def test_pmap_local_sgd_2device_multiprocess():
 import jax
 import jax.numpy as jnp
 import numpy as np
-from src.jax.v5_model import ModelConfigV5, PRESETS_V5, init_params_v5
+from src.jax.doty_model import ModelConfigV5, PRESETS_V5, init_params_v5
 from src.jax.spheroid_optimizer import (
     init_spheroid_opt_state,
     replicate_for_pmap,
@@ -699,7 +699,7 @@ print("PMAP_LOCAL_SGD_OK")
 
 
 def test_train_v5_tpu_jax_multi_tpu_local_sgd_cli_smoke(tmp_path):
-    """End-to-end subprocess smoke test of train_v5_tpu_jax.py with 2 virtual XLA devices and local_sgd."""
+    """End-to-end subprocess smoke test of train_doty_tpu_jax.py with 2 virtual XLA devices and local_sgd."""
     import json
     import os
     import shutil
@@ -735,7 +735,7 @@ def test_train_v5_tpu_jax_multi_tpu_local_sgd_cli_smoke(tmp_path):
 
     cmd = [
         sys.executable,
-        "scripts/train_v5_tpu_jax.py",
+        "scripts/train_doty_tpu_jax.py",
         "--preset",
         "v5_test",
         "--vocab-size",
@@ -784,7 +784,7 @@ def test_train_v5_tpu_jax_multi_tpu_local_sgd_cli_smoke(tmp_path):
 
 def test_jax_spectral_core_readout_orthonormality_and_forward():
     """Verifies that JAX Core Spectral Readout preserves Parseval energy and trains cleanly."""
-    from src.jax.v5_model import create_dct_matrix_jax, training_rollout, emit_step
+    from src.jax.doty_model import create_dct_matrix_jax, training_rollout, emit_step
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     assert cfg.use_spectral_core_readout is True
     assert cfg.use_centralized_readout is True
@@ -808,7 +808,7 @@ def test_jax_spectral_core_readout_orthonormality_and_forward():
 
 def test_jax_sensory_kv_2_dual_evidence_grounding():
     """Verifies that JAX Sensory KV 2.0 applies core inquiry and dual evidence grounding under ACT/scan."""
-    from src.jax.v5_model import deliberate_cycles_jax, encode_sensory
+    from src.jax.doty_model import deliberate_cycles_jax, encode_sensory
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     cfg.use_deliberation_probe = True
     cfg.use_core_inquiry = True
@@ -830,7 +830,7 @@ def test_jax_sensory_kv_2_dual_evidence_grounding():
 
 def test_jax_centralized_core_halting_gate_and_act():
     """Verifies that JAX ACT ponder cost runs through centralized Core S_0 halting gate and yields finite gradients."""
-    from src.jax.v5_model import deliberate_cycles_jax, training_rollout
+    from src.jax.doty_model import deliberate_cycles_jax, training_rollout
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     cfg.use_adaptive_thinking = True
     cfg.use_core_halting = True
@@ -855,7 +855,7 @@ def test_jax_centralized_core_halting_gate_and_act():
 
 def test_jax_laminar_transport_dynamics():
     """Verifies that Phase 5 laminar transport in JAX yields zero-init parity and finite gradients."""
-    from src.jax.v5_model import deliberate_step, training_rollout
+    from src.jax.doty_model import deliberate_step, training_rollout
     cfg = ModelConfigV5(**PRESETS_V5["v5_test"])
     cfg.use_laminar_transport = True
 
@@ -962,7 +962,7 @@ def test_data_streamer_vocab_and_error_strictness(tmp_path):
 
 def test_training_rollout_vs_generate_tri_stream_tensor_parity():
     """Verifies tensor-level alignment between training_rollout and generate_tri_stream_jax."""
-    from src.jax.v5_model import (
+    from src.jax.doty_model import (
         training_rollout,
         generate_tri_stream_jax,
         encode_sensory,
@@ -1047,7 +1047,7 @@ def test_training_rollout_vs_generate_tri_stream_tensor_parity():
 def test_pure_tf_vs_recurrent_tf_and_generation_all_efference_modes():
     """Verifies Pure TF == Recurrent TF across (eff x cent) in JAX & PyTorch, plus generation parity under eff+cent."""
     import torch
-    from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5 as TorchCfg
+    from src.doty_model import CerebroSpheroidV5, ModelConfigV5 as TorchCfg
 
     prompts = jnp.array([[2, 6, 10, 14]], dtype=jnp.int32)
     targets = jnp.array([[8, 12, 16, 20, 24]], dtype=jnp.int32)

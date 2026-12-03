@@ -6,7 +6,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
 from src.emergence_detector import AGIEmergenceAuditor, EmergenceReport
 
 

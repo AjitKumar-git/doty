@@ -380,9 +380,9 @@ class TestAuditRemediations(unittest.TestCase):
 
     def test_build_data_stream_clean_stop_without_fallback(self):
         """Verifies build_data_stream raises RuntimeError on online failure instead of silently falling back."""
-        from training.train_v5_tpu_jax import build_data_stream
+        from training.train_doty_tpu_jax import build_data_stream
 
-        with patch("training.train_v5_tpu_jax.build_online_dataset_iterator", side_effect=ConnectionError("HF connection timed out")):
+        with patch("training.train_doty_tpu_jax.build_online_dataset_iterator", side_effect=ConnectionError("HF connection timed out")):
             with self.assertRaises(RuntimeError) as ctx:
                 build_data_stream(
                     dataset_source="autonomous",
@@ -406,13 +406,13 @@ class TestAuditRemediations(unittest.TestCase):
         streamer.progress_getter = lambda: 54
         self.assertEqual(streamer._smollm2_shares(), {"broad_web": 0.90, "code": 0.10})
         streamer.progress_getter = lambda: 60
-        self.assertEqual(streamer._smollm2_shares(), {"broad_web": 0.75, "code": 0.20, "math": 0.05})
+        self.assertEqual(streamer._smollm2_shares(), {"edu_academic": 0.75, "code": 0.20, "math": 0.05})
         streamer.progress_getter = lambda: 80
-        self.assertEqual(streamer._smollm2_shares(), {"broad_web": 0.70, "code": 0.20, "math": 0.10})
+        self.assertEqual(streamer._smollm2_shares(), {"edu_academic": 0.70, "code": 0.20, "math": 0.10})
         streamer.progress_getter = lambda: 95
         self.assertEqual(
             streamer._smollm2_shares(),
-            {"broad_web": 0.58, "code": 0.24, "math": 0.14, "cosmopedia": 0.04},
+            {"edu_academic": 0.58, "code": 0.24, "math": 0.14, "cosmopedia": 0.04},
         )
 
     def test_scmer_public_defaults(self):
@@ -428,7 +428,7 @@ class TestAuditRemediations(unittest.TestCase):
         self.assertEqual(scmer_sig.parameters["scmer_margin"].default, 0.12)
 
     def test_freeze_core_option_removed(self):
-        from training.train_v5_tpu_jax import parse_args
+        from training.train_doty_tpu_jax import parse_args
 
         args = parse_args([])
         self.assertFalse(hasattr(args, "freeze_core"))
@@ -586,7 +586,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Audit Issue 1: In v5_small, all 16 shells must receive non-zero gradients on every iteration."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, PRESETS_V5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, PRESETS_V5, init_params_v5, training_rollout
 
         cfg = ModelConfigV5(**PRESETS_V5["v5_small"])
         params, buffers = init_params_v5(jax.random.PRNGKey(42), cfg)
@@ -615,7 +615,7 @@ class TestAuditRemediations(unittest.TestCase):
     def test_generation_temperature_sampling(self):
         """Audit Issue 2: generate_text_jax must honor temperature and sample non-greedily when temperature > 0."""
         import jax
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, generate_text_jax
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, generate_text_jax
 
         class MockTokenizer:
             pad_token_id = 0
@@ -637,7 +637,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Audit Issue 3: affine_think, affine_act, and affine_answer must receive independent gradients on their respective domains."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
 
         cfg = ModelConfigV5(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1)
         params, buffers = init_params_v5(jax.random.PRNGKey(42), cfg)
@@ -665,7 +665,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Audit Issue 4: num_mtp_heads, use_tied_embeddings, use_sparse_mot, top_k_tracts, use_swiglu, use_shell_tap, use_plan, use_sensory_self_attn, top_k_resonance, use_deliberation_probe, use_energy_regularization must be consumed."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, deliberate_step, deliberate_cycles_jax, encode_sensory, emit_step, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, deliberate_step, deliberate_cycles_jax, encode_sensory, emit_step, training_rollout
 
         cfg_sparse = ModelConfigV5(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1, use_sparse_mot=True, top_k_tracts=2)
         params_s, buffers_s = init_params_v5(jax.random.PRNGKey(42), cfg_sparse)
@@ -759,7 +759,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Verifies head selection at step t is invariant to targets[:, t], eliminating target information leakage."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
 
         cfg = ModelConfigV5(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1)
         params, buffers = init_params_v5(jax.random.PRNGKey(42), cfg)
@@ -781,7 +781,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Verifies MTP predicts target t+m causally from h_t and prior token embeddings without future state leakage."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
 
         cfg_mtp = ModelConfigV5(vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1, num_mtp_heads=2)
         params, buffers = init_params_v5(jax.random.PRNGKey(42), cfg_mtp)
@@ -796,7 +796,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Verifies generate_text_jax dynamically applies specialized affine scales at inference."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, generate_text_jax
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, generate_text_jax
 
         class MockTokenizer:
             pad_token_id = 0
@@ -829,7 +829,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Verifies configurable tool_token_id, act_token_id, think_token_id, and end tokens."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
 
         cfg_custom = ModelConfigV5(
             vocab_size=128, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1,
@@ -846,7 +846,7 @@ class TestAuditRemediations(unittest.TestCase):
         """Audit Issue 5: Temporal router loss must trigger on canonical tokens 31 (tool_call) and 29 (think)."""
         import jax
         import jax.numpy as jnp
-        from src.jax.v5_model import ModelConfigV5, init_params_v5, training_rollout
+        from src.jax.doty_model import ModelConfigV5, init_params_v5, training_rollout
 
         cfg_router = ModelConfigV5(
             vocab_size=64, num_shells=4, surface_dim=32, radial_dim=16, num_heads=4, max_phase_steps=32, thinking_cycles=1,

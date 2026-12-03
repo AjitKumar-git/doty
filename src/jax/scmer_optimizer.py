@@ -32,7 +32,7 @@ from src.jax.spheroid_optimizer import (
     _compute_loss_and_grads,
     _is_pure_teacher_forcing,
 )
-from src.jax.v5_model import ModelConfigV5
+from src.jax.doty_model import ModelConfigV5
 
 
 def init_scmer_opt_state(

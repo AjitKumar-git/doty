@@ -11,7 +11,7 @@ from scripts.track_loss_regression import (
     render_ascii_sparkline,
     evaluate_checkpoint_loss,
 )
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
 
 
 def test_loss_record_serialization():

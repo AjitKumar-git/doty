@@ -41,7 +41,7 @@ except (ImportError, SystemError, Exception) as e:
 import jax
 import jax.numpy as jnp
 
-from .v5_model import ModelConfigV5, PRESETS_V5, init_params_v5, generate_small_world_indices
+from .doty_model import ModelConfigV5, PRESETS_V5, init_params_v5, generate_small_world_indices
 
 
 def get_current_rss_gb() -> float:
@@ -96,7 +96,25 @@ def safe_torch_load(
         raise FileNotFoundError(f"Checkpoint not found at: {ckpt_path_or_file}")
 
     try:
-        ckpt = torch.load(ckpt_path_or_file, map_location=map_location, weights_only=weights_only)
+        if weights_only and hasattr(torch.serialization, "safe_globals"):
+            safe_classes = []
+            try:
+                from src.doty_model import ModelConfigV5 as PTModelConfigV5
+                safe_classes.append(PTModelConfigV5)
+            except Exception:
+                pass
+            try:
+                from src.jax.doty_model import ModelConfigV5 as JXModelConfigV5
+                safe_classes.append(JXModelConfigV5)
+            except Exception:
+                pass
+            if safe_classes:
+                with torch.serialization.safe_globals(safe_classes):
+                    ckpt = torch.load(ckpt_path_or_file, map_location=map_location, weights_only=weights_only)
+            else:
+                ckpt = torch.load(ckpt_path_or_file, map_location=map_location, weights_only=weights_only)
+        else:
+            ckpt = torch.load(ckpt_path_or_file, map_location=map_location, weights_only=weights_only)
     except Exception as e:
         raise ValueError(f"Safe tensor-only checkpoint loading failed for {ckpt_path_or_file}: {e}") from e
 
@@ -731,7 +749,7 @@ class AsyncCheckpointManager:
                         else:
                             raw_loss = meta_dict.get("loss", meta_dict.get("eval_loss", 0.0)) if meta_dict else 0.0
                         loss_f = float(raw_loss) if raw_loss is not None else 0.0
-                        loss_val = loss_f if (loss_f == loss_f and abs(loss_f) < 1e30) else 0.0
+                        loss_val = loss_f if (math.isfinite(loss_f) and abs(loss_f) < 1e30) else 0.0
                         sync_model = meta_dict.get("sync_model") if meta_dict else None
                         # Snapshot isolation: stage to a dedicated temporary file so ongoing TPU training
                         # steps never mutate or overwrite the checkpoint file while the async upload streams chunks.
@@ -823,13 +841,16 @@ class AsyncCheckpointManager:
         target_slot = "best" if "best" in filename else ("step" if "step_" in filename else "latest")
         is_critical = (target_slot in ("best", "step")) or ("converged" in filename)
 
-        with self._active_lock:
-            if block_if_busy and self._active_future is not None and not self._active_future.done():
+        if block_if_busy:
+            with self._active_lock:
+                active_fut = self._active_future
+            if active_fut is not None and not active_fut.done():
                 try:
-                    self._active_future.result()
+                    active_fut.result()
                 except Exception as err:
                     print(f"⚠️ [AsyncCheckpoint] Previous write warning: {err}")
 
+        with self._active_lock:
             # Transfer device tensors to host RAM
             params_cpu = jax.device_get(params)
             buffers_cpu = jax.device_get(buffers)

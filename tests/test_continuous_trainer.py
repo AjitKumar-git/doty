@@ -26,7 +26,7 @@ def test_continuous_trainer_builds_command_correctly():
     extra_args = ["--auto-tune", "--tune-objective", "balanced"]
     cmd = build_trainer_command(args, extra_args)
 
-    assert any("train_v5_tpu_jax.py" in part for part in cmd)
+    assert any("train_doty_tpu_jax.py" in part for part in cmd)
     assert "--preset" in cmd and "v5_small" in cmd
     assert "--target-tokens" in cmd and "50000000000" in cmd
     assert "--reasoning-max-lr" in cmd and "0.0002" in cmd

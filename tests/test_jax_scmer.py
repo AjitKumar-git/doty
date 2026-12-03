@@ -205,7 +205,7 @@ def test_jit_compilation():
 def test_scmer_optimizer_e2e_train_step():
     """Verify SCMER optimizer training step runs with active SCM regularization."""
     from src.jax.scmer_optimizer import init_scmer_opt_state, build_train_step_scmer
-    from src.jax.v5_model import ModelConfigV5, PRESETS_V5, init_params_v5
+    from src.jax.doty_model import ModelConfigV5, PRESETS_V5, init_params_v5
 
     config = ModelConfigV5(**PRESETS_V5["v5_test"])
     key = jax.random.PRNGKey(909)

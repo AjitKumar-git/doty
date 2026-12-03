@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     init_params_v5,
     training_rollout,

@@ -96,9 +96,9 @@ def cleanup_system_resources() -> None:
 
 
 def build_trainer_command(args: argparse.Namespace, extra_args: List[str]) -> List[str]:
-    """Constructs the exact Python command line to invoke train_v5_tpu_jax.py."""
+    """Constructs the exact Python command line to invoke train_doty_tpu_jax.py."""
     python_bin = sys.executable
-    train_script = os.path.join(REPO_ROOT, "training", "train_v5_tpu_jax.py")
+    train_script = os.path.join(REPO_ROOT, "training", "train_doty_tpu_jax.py")
 
     cmd = [
         python_bin,

@@ -18,14 +18,14 @@ import torch
 import jax
 import jax.numpy as jnp
 
-from src.spheroid_v5 import (
+from src.doty_model import (
     CerebroSpheroidV5,
     ModelConfigV5 as TorchModelConfigV5,
     PRESETS_V5 as TORCH_PRESETS_V5,
     ImagePatchStem as TorchImagePatchStem,
     AudioWaveformStem as TorchAudioWaveformStem,
 )
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5 as JaxModelConfigV5,
     PRESETS_V5 as JAX_PRESETS_V5,
     init_params_v5,

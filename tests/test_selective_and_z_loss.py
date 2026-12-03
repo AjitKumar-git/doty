@@ -5,13 +5,13 @@ import jax.numpy as jnp
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5,
     _compute_token_ce_and_z_loss,
     init_params_v5,
     training_rollout,
 )
-from training.train_v5_tpu_jax import parse_args
+from training.train_doty_tpu_jax import parse_args
 
 
 def test_selective_token_weights_downweight_easy_and_cap_noise():
@@ -104,8 +104,8 @@ def test_core_1d_valves_float32_and_boosted_lr():
 def test_spectral_core_inverse_dct_and_tool_sandbox_security():
     """Verify inverse DCT reconstruction identity (gains=1) and workspace-confined file reads."""
     import torch
-    from src.jax.v5_model import rms_norm, transform_spectral_core_jax
-    from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5 as TorchCfg
+    from src.jax.doty_model import rms_norm, transform_spectral_core_jax
+    from src.doty_model import CerebroSpheroidV5, ModelConfigV5 as TorchCfg
     from src.agentic_harness import SandboxedToolExecutor
 
     cfg = ModelConfigV5(surface_dim=32, radial_dim=16, num_shells=4, num_heads=4, vocab_size=64, use_spectral_core_readout=True)

@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import torch
 import torch.nn as nn
 
-from src.spheroid_v5 import (
+from src.doty_model import (
     CerebroSpheroidV5,
     ModelConfigV5,
     PRESETS_V5,
@@ -29,7 +29,7 @@ def test_preset_v5_small_matches_jax_tied_embeddings():
 
 
 def test_jax_to_pytorch_checkpoint_adaptation():
-    from src.jax.v5_model import ModelConfigV5 as JAXConfig, init_params_v5
+    from src.jax.doty_model import ModelConfigV5 as JAXConfig, init_params_v5
     import jax
     import numpy as np
 
@@ -96,8 +96,8 @@ def test_pytorch_to_jax_checkpoint_adaptation_full_parity():
     import jax
     import jax.numpy as jnp
     import numpy as np
-    from src.jax.v5_model import ModelConfigV5 as JAXConfig, init_params_v5, PRESETS_V5
-    from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5 as PTConfig
+    from src.jax.doty_model import ModelConfigV5 as JAXConfig, init_params_v5, PRESETS_V5
+    from src.doty_model import CerebroSpheroidV5, ModelConfigV5 as PTConfig
     from src.jax.checkpoint import adapt_and_load_checkpoint_weights
 
     cfg_d = PRESETS_V5["v5_small"]
@@ -242,7 +242,7 @@ def test_colab_gpu_notebook_has_valid_cli_args():
 
 def test_jax_gpu_dtype_resolution(monkeypatch):
     import jax.numpy as jnp
-    from src.jax import auto_tuner
+    from autotune import auto_tuner
 
     monkeypatch.setattr(auto_tuner, "get_hardware_info", lambda: {"is_tpu": True, "is_gpu": False, "device_kind": "TPU v5 lite"})
     dt, _ = auto_tuner.resolve_jax_compute_dtype("auto")
@@ -580,7 +580,7 @@ def test_kaggle_tpuv5e8_kernel_artifacts_valid():
         "--cloud-sync",
         "--max_hours",
         "8.5",
-        '"scripts", "train_v5_tpu_jax.py"',
+        '"scripts", "train_doty_tpu_jax.py"',
     ):
         assert required in src, f"Missing expected token/flag in Kaggle TPU script: {required}"
 
@@ -635,12 +635,12 @@ def test_gpu_and_tpu_trainers_parity_and_checkpoint_link(tmp_path):
 
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
     gpu_src = open(os.path.join(root, "scripts", "train_v5_graded_curriculum.py"), encoding="utf-8").read()
-    tpu_src = open(os.path.join(root, "scripts", "train_v5_tpu_jax.py"), encoding="utf-8").read()
-    tpu_mirror = open(os.path.join(root, "training", "train_v5_tpu_jax.py"), encoding="utf-8").read()
+    tpu_src = open(os.path.join(root, "scripts", "train_doty_tpu_jax.py"), encoding="utf-8").read()
+    tpu_mirror = open(os.path.join(root, "training", "train_doty_tpu_jax.py"), encoding="utf-8").read()
 
     assert "select_highest_step_slot(" in gpu_src
     assert 'device_id' in gpu_src
-    assert "from training.train_v5_tpu_jax import" in tpu_src
+    assert "from training.train_doty_tpu_jax import" in tpu_src
     assert 'teknium/OpenHermes-2.5' not in tpu_mirror
 
     primary = str(tmp_path / "v5_small_latest.pt")
@@ -701,7 +701,7 @@ def test_jax_to_pytorch_numerical_loss_parity_and_config_preservation():
     import jax
     import jax.numpy as jnp
     import numpy as np
-    from src.jax.v5_model import ModelConfigV5 as JAXConfig, init_params_v5, training_rollout
+    from src.jax.doty_model import ModelConfigV5 as JAXConfig, init_params_v5, training_rollout
 
     jcfg = JAXConfig(
         vocab_size=128,

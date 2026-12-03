@@ -4,14 +4,14 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.spheroid_v5 import (
+from src.doty_model import (
     CerebroSpheroidV5,
     ModelConfigV5,
     PRESETS_V5,
     load_v5_checkpoint_into_torch,
 )
-from src.jax.v5_model import ModelConfigV5 as JAXConfigV5, init_params_v5, training_rollout
-from src.jax.auto_tuner import get_hardware_info
+from src.jax.doty_model import ModelConfigV5 as JAXConfigV5, init_params_v5, training_rollout
+from autotune.auto_tuner import get_hardware_info
 import jax
 import jax.numpy as jnp
 
@@ -113,7 +113,7 @@ def test_autotuner_cache_sig_incorporates_sequence_length():
 def test_loss_window_governor_curbs_loss_climb_and_restores_teacher_forcing():
     """Verifies that the loss-window governor dynamically throttles deliberation and restores teacher forcing."""
     import argparse
-    from training.train_v5_tpu_jax import parse_args
+    from training.train_doty_tpu_jax import parse_args
 
     args = parse_args([])
     args.deliberation_mode = "scheduled"
@@ -155,7 +155,7 @@ def test_workload_hyperparameters_cli_and_model_parity(monkeypatch):
     """Verifies MTP, Persona Steering, and Adaptive Thinking CLI flags and model config wiring."""
     import sys
     from scripts.train_v5_graded_curriculum import parse_args as parse_gpu_args
-    from training.train_v5_tpu_jax import parse_args as parse_tpu_args
+    from training.train_doty_tpu_jax import parse_args as parse_tpu_args
 
     # 1. Test GPU CLI parsing
     monkeypatch.setattr(sys, "argv", [
@@ -261,7 +261,7 @@ def test_jax_alternating_deliberation_modes():
 def test_deliberation_mode_cli_parsing():
     """Verifies that all deliberation modes are accepted by both GPU and TPU argument parsers."""
     from scripts.train_v5_graded_curriculum import parse_args as parse_gpu_args
-    from training.train_v5_tpu_jax import parse_args as parse_tpu_args
+    from training.train_doty_tpu_jax import parse_args as parse_tpu_args
 
     for mode in ["teacher_forcing", "scheduled", "interleaved", "dual_pass", "predictive_coding"]:
         gpu_args = parse_gpu_args(["--deliberation-mode", mode])
@@ -350,10 +350,16 @@ def test_jax_to_torch_state_dict_bidirectional_adaptation():
 
 
 def test_context_curriculum_stages_and_step_progression():
-    """Verifies that 512 context is preserved as Stage 0 and stages advance every 100k steps."""
-    from training.train_v5_tpu_jax import parse_args
+    """Verifies that default horizon is fixed at 2048 from step 0 and explicit curriculum stages advance every 100k steps."""
+    from training.train_doty_tpu_jax import parse_args
 
-    args = parse_args([])
+    default_args = parse_args([])
+    assert default_args.seq_len == 2048
+    assert default_args.total_window == 2048
+    assert default_args.min_context_window == 2048
+    assert default_args.context_curriculum is False
+
+    args = parse_args(["--min-context-window", "512"])
     assert args.min_context_window == 512
     assert args.context_stage_steps == 100000
 

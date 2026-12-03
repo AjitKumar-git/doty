@@ -35,7 +35,7 @@ from . import rectified_streamer as streamer
 from . import corpus
 from . import elastic_window
 from . import hf_utils
-from . import spheroid_v5 as model
+from . import doty_model as model
 from . import spheroid_optimizer as optimizer
 from . import agentic_harness as agentic
 from . import jax

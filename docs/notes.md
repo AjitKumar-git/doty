@@ -73,3 +73,45 @@ Without adding a second forward pass, the activations ($T \times K \times D$) an
 - **No quantum computer is needed**, and quantum hardware would not help here: all of the signals above are dense classical linear-algebra operations (`bfloat16`/`float32` matmuls and reductions) that TPUs are built for.
 - Loading $16\text{k}$ tokens + $85.4\text{M}$ parameters into quantum states and reading out $85.4\text{M}$ classical gradient updates every step (QRAM/readout bottleneck) would negate any theoretical quantum speedup.
 - Everything above can be emulated directly inside Cerebro Spheroid V5's existing 1 forward + 1 backward pass in JAX on TPU.
+
+---
+
+## Refined GRPO & Multi-Tier Exploration Reward Engine (V5 Small)
+*Added: 2026-11-28*
+
+### 1. Architectural Core
+- **Policy Checkpoint**: Anchored to aligned base checkpoint `checkpoints/tool_aligned/v5_small_tool_aligned_step_500.pt`.
+- **Dataset Integration**: Ingests 8,743 verified agentic records from `data/consolidated/02_agentic_tools/agentic_tools_sensory_grounded.jsonl` covering tool calling, sensory KV needle grounding, grounded answers, and pulsating waiting loops.
+- **Rollout Sampling**: Batched group generation ($G=4$) with temperature sampling ($T=0.85$, $p=0.95$).
+
+### 2. Multi-Tier Reward Model (`CerebroExplorationRewardModel`)
+- **Verifiable Tool Dispatching** (`ToolExecutionEvaluator`): Deterministic execution of parsed tool calls (`calc`, `factual`, `python`) via `UnifiedToolDispatcher`. Awards $+1.0$ for exact ground-truth matches, $+0.4$ for clean execution, and $-0.4$ for unparseable syntax crashes.
+- **Cognitive Boundary Compliance** (`ProtocolAndFormattingEvaluator`): Evaluates balanced 3-tier tags (`<think>`, `<tool_call>`, `<tool_response>`), temporal prefixes ("calling the calculator..."), waiting/pulsating loops ("waiting for tool response..."), and sensory-KV grounded phrasing ("by calling the calculator I got..."). Penalizes legacy/hallucinated tag dialects (`<tool_use>`, `<call:`, `<observation>`).
+- **Process Verification** (`ProcessVerificationEvaluator`): Evaluates hypothesis generation, self-verification, and self-correction.
+- **Curiosity & Manifold Exploration**: Random Network Distillation (RND) novelty with predictor familiarity decay, plus active concentric SVD rank, radial convection velocity, and shell energy entropy.
+- **Trajectory Diversity**: Leave-one-out 3-gram Jaccard distance and representation cosine dispersion.
+
+### 3. Clipped Surrogate & Unbiased KL
+- Unbiased token-level KL divergence against frozen reference model $\pi_{\text{ref}}$:
+  $$\mathbb{D}_{\text{KL}}(\pi_\theta \parallel \pi_{\text{ref}})_{i, t} = \exp(-\Delta_{i, t}) + \Delta_{i, t} - 1 \ge 0$$
+- Clipped surrogate policy loss with group advantage standardization: $A_i = (R_i - \bar{R}) / (\sigma_R + \epsilon)$.
+- Memory-efficient AMP BF16 training on local RTX 3050 (< 1.2 GB VRAM, ~0.5s/step).
+- Bare BF16 serialization purging all optimizer momentum fluff from checkpoints.
+
+
+---
+
+## Checkpoint Inference & Long-Context Diagnostics (`v5_small` Step 350152)
+*Added: 2026-12-01*
+
+### 1. Common Bring-Up Pitfalls Confirmed
+- **Cross-framework config mismatch**: `infer_v5_config_from_state_dict` in `src/pytorch/spheroid_v5.py` must preserve `use_rope=True` and `top_k_resonance=16` from checkpoint metadata (disabling them causes ~18.55 loss / gibberish even when all parameter shapes match).
+- **Prompt template mismatch on base checkpoints**: Wrapping inputs in ChatML + `<think>` tags (`raw_prompt=False`) pushes a pre-SFT base checkpoint out-of-distribution; base pretraining checkpoints require `raw_prompt=True`.
+
+### 2. Empirical Findings (`checkpoints/v5_small_step350152_bf16.pt` vs. `_pt.pt`)
+- **`v5_small_step350152_pt.pt` conversion defect**: Measured `7.1708` cross-entropy loss (with `BOS`) and emitted subword gibberish (`iapolishtening...`, `otezone juliusative...`) on both short and 305-token prompts, despite `0.0` diff on `embedding`, `pos_embed`, and `phase_embed`.
+- **JAX `PRESETS_V5['v5_small']` config mismatch**: Default preset uses `sensory_position_steps=1024` and `use_adaptive_thinking=False`, whereas `v5_small_step350152_bf16.pt` was trained with `sensory_position_steps=4096` (`(4096, 640)` `pos_embed`) and `use_adaptive_thinking=True` (`core.halting_gate.weight` present). Running JAX with the default preset produced `7.9051` eval loss and gibberish.
+- **Direct PyTorch load of `v5_small_step350152_bf16.pt`** (`use_rope=True`, `top_k_resonance=16`, `sensory_position_steps=4096`, `use_adaptive_thinking=True`):
+  - Measured **`5.0015` loss** on the biology passage (`4.9730` on `checkpoints/v5_small_bioflo_latest.pt`).
+  - **13-token cold-start prompt** (`raw_prompt=True`): starts on-topic briefly, then drifts into unrelated philosophy/history.
+  - **305-token long-context prompt** (`raw_prompt=True`): stays in the cellular/virology/synthesis register much longer before trailing off—consistent with a 103M-parameter base model mid-pretraining (`loss=3.1386`, `eval_loss=3.2559`) prior to LR cooldown and SFT.

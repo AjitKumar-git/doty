@@ -1,8 +1,11 @@
 """
-CerebroSpheroid V5: Pure JAX Spheroid Engine Package.
+Doty v0.1: Pure JAX Spheroid Engine Package.
 """
 
-from .v5_model import (
+from .doty_model import (
+    DotyConfig,
+    DOTY_PRESETS,
+    init_params_doty,
     ModelConfigV5,
     PRESETS_V5,
     init_params_v5,
@@ -42,9 +45,12 @@ from .checkpoint import (
 )
 
 from .data_streamer import LinguisticDataStreamer
-from .auto_tuner import run_auto_tuner
+from autotune.auto_tuner import run_auto_tuner
 
 __all__ = [
+    "DotyConfig",
+    "DOTY_PRESETS",
+    "init_params_doty",
     "ModelConfigV5",
     "PRESETS_V5",
     "init_params_v5",

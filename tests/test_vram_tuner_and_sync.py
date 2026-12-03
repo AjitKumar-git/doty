@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import jax
 import jax.numpy as jnp
 
-from src.jax.auto_tuner import (
+from autotune.auto_tuner import (
     get_hardware_info,
     generate_vram_maximizing_candidates,
     benchmark_config,
@@ -229,8 +229,8 @@ class TestVRAMTunerAndSync(unittest.TestCase):
             _score_benchmark_result(heavy_batch_cfg, "balanced"),
         )
 
-    @patch("src.jax.auto_tuner.save_local_hardware_config")
-    @patch("src.jax.auto_tuner.benchmark_config")
+    @patch("autotune.auto_tuner.save_local_hardware_config")
+    @patch("autotune.auto_tuner.benchmark_config")
     def test_auto_tune_remat_oom_fallback(self, mock_bench, _mock_save):
         """Verifies remat=False passes skip redundant remat=True and OOM stops larger remat=False batches."""
         seen_calls = []
@@ -325,10 +325,10 @@ class TestVRAMTunerAndSync(unittest.TestCase):
                 self.assertEqual(detect_source_environment(), "kaggle")
 
     @patch("src.cloud_sync.fetch_remote_hardware_config", return_value=None)
-    @patch("src.jax.auto_tuner.save_local_hardware_config")
-    @patch("src.jax.auto_tuner.load_local_hardware_config", return_value=None)
-    @patch("src.jax.auto_tuner.benchmark_config")
-    @patch("src.jax.auto_tuner.get_hardware_info")
+    @patch("autotune.auto_tuner.save_local_hardware_config")
+    @patch("autotune.auto_tuner.load_local_hardware_config", return_value=None)
+    @patch("autotune.auto_tuner.benchmark_config")
+    @patch("autotune.auto_tuner.get_hardware_info")
     def test_auto_tune_caps_max_batch_size_and_scopes_cache(
         self,
         mock_hw,
@@ -432,8 +432,8 @@ class TestVRAMTunerAndSync(unittest.TestCase):
 
     def test_tpu_v6e_presets_and_aliases(self):
         """Verifies tpu_v6e_1 and tpu_v6e presets and cloud sync alias normalization."""
-        from src.jax.v5_model import PRESETS_V5 as JAX_PRESETS
-        from src.spheroid_v5 import PRESETS_V5 as PT_PRESETS, infer_v5_config_from_state_dict
+        from src.jax.doty_model import PRESETS_V5 as JAX_PRESETS
+        from src.doty_model import PRESETS_V5 as PT_PRESETS, infer_v5_config_from_state_dict
 
         self.assertIn("tpu_v6e_1", JAX_PRESETS)
         self.assertIn("tpu_v6e", JAX_PRESETS)

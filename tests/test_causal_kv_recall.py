@@ -4,12 +4,12 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from src.spheroid_v5 import (
+from src.doty_model import (
     CerebroSpheroidV5,
     ModelConfigV5,
     PRESETS_V5,
 )
-from src.jax.v5_model import (
+from src.jax.doty_model import (
     ModelConfigV5 as JAXConfigV5,
     init_params_v5,
     generate_tri_stream_jax,

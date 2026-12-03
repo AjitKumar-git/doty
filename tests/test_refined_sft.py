@@ -14,7 +14,7 @@ import torch
 import pytest
 import numpy as np
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5
 from src.corpus import (
     format_stimulus_prompt,
     format_motor_response,

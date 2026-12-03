@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 import torch
 
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5
 from src.agentic_harness import (
     ActionType,
     ToolActionHead,

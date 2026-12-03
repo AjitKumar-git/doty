@@ -38,7 +38,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from src.spheroid_v5 import (
+from src.doty_model import (
     CerebroSpheroidV5,
     ModelConfigV5,
     infer_v5_config_from_state_dict,

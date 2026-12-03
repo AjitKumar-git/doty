@@ -5,8 +5,8 @@ import torch
 import pytest
 
 from scripts.train_v5_graded_curriculum import parse_args as parse_curriculum_args, _save_and_push_checkpoints
-from training.train_v5_tpu_jax import parse_args as parse_tpu_args
-from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
+from training.train_doty_tpu_jax import parse_args as parse_tpu_args
+from src.doty_model import CerebroSpheroidV5, ModelConfigV5, PRESETS_V5
 from src.agentic_harness import ToolActionHead, ActionType
 
 

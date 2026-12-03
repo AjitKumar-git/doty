@@ -90,7 +90,7 @@ class TestSFTTruncationResolution(unittest.TestCase):
 
     def test_v5_dataset_loader_eos_and_prefix_suffix(self):
         """Verify CerebroV5Dataset ensures terminating eos_id and preserves prompt question."""
-        from src.v5_dataset_loader import CerebroV5Dataset
+        from src.doty_dataset_loader import CerebroV5Dataset
 
         class MockDataset(CerebroV5Dataset):
             def _load_data(self):

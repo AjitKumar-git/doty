@@ -106,7 +106,7 @@ def test_normalize_3tier_response_gsm8k_derivation():
 
 def test_suppress_premature_act_penalty():
     import torch
-    from src.spheroid_v5 import CerebroSpheroidV5, ModelConfigV5
+    from src.doty_model import CerebroSpheroidV5, ModelConfigV5
 
     cfg = ModelConfigV5(vocab_size=1000, surface_dim=64, radial_dim=32, num_shells=4, num_shortcut_tracts=4, num_heads=2, tool_token_id=33)
     model = CerebroSpheroidV5(cfg)
@@ -155,7 +155,7 @@ def test_tokenizer_tool_delimiters_are_atomic_tokens():
 def test_collate_cerebro_v5_batch_target_padding_minus_100():
     """Verifies that collate_cerebro_v5_batch strictly pads targets with -100 (never 0 / <unk>)."""
     import torch
-    from src.v5_dataset_loader import collate_cerebro_v5_batch
+    from src.doty_dataset_loader import collate_cerebro_v5_batch
 
     batch = [
         {
