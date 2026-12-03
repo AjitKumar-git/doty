@@ -413,6 +413,16 @@ def init_params_doty(key: jax.random.PRNGKey, config: DotyConfig) -> Tuple[Dict[
         params["core.laminar_in_gate"] = jnp.zeros(K - 1, dtype=jnp.float32)
         params["core.laminar_out_gate"] = jnp.zeros(K - 1, dtype=jnp.float32)
 
+    # 7. Synchronous inward cascade connectors
+    if getattr(config, "use_sync_inward_cascade", False) and K >= 2:
+        k_sync = jax.random.split(keys[0], 3)
+        params["core.sync_inward_norm.weight"] = jnp.ones(s_dim, dtype=jnp.float32)
+        params["core.sync_inward_phi.w_gate"] = jax.random.normal(k_sync[0], (K - 1, s_dim, s_dim)) * (1.0 / math.sqrt(s_dim))
+        params["core.sync_inward_phi.w_val"] = jax.random.normal(k_sync[1], (K - 1, s_dim, s_dim)) * (1.0 / math.sqrt(s_dim))
+        params["core.sync_inward_phi.w_down"] = jax.random.normal(k_sync[2], (K - 1, s_dim, s_dim)) * (1.0 / math.sqrt(s_dim))
+        params["core.sync_inward_alpha"] = jnp.full((K - 1,), -2.4, dtype=jnp.float32)
+        params["core.sync_inward_beta"] = jnp.zeros((K - 1,), dtype=jnp.float32)
+
     use_bi = bool(getattr(config, "use_bidirectional_tracts", False))
     outward_only = bool(getattr(config, "use_outward_only_topology", False))
     min_skip = int(getattr(config, "outward_skip_min_delta", 2)) if bool(getattr(config, "prohibit_adjacent_outward", True)) else 1
@@ -735,6 +745,25 @@ def deliberate_step(
         shortcut_flux = jnp.einsum("btd,tde->bte", src_acts, params["core.shortcut_weight"]) * conductances[None, :, None]
         return state_radial.at[:, dst_idx, :].add(s_mix * shortcut_flux).astype(st_dtype)
 
+    if config is not None and getattr(config, "use_sync_inward_cascade", False) and "core.sync_inward_alpha" in params:
+        alphas = jax.nn.sigmoid(params["core.sync_inward_alpha"]).astype(st_dtype)
+        betas = jax.nn.sigmoid(params["core.sync_inward_beta"]).astype(st_dtype)
+        normed = rms_norm(state, params["core.sync_inward_norm.weight"])
+        phi_in = normed[:, 1:, :]
+        phi_gate = jax.nn.silu(jnp.einsum("bkd,kde->bke", phi_in, params["core.sync_inward_phi.w_gate"]))
+        phi_val = jnp.einsum("bkd,kde->bke", phi_in, params["core.sync_inward_phi.w_val"])
+        phi_k = jnp.einsum("bke,ked->bkd", phi_gate * phi_val, params["core.sync_inward_phi.w_down"])
+        msg = alphas[None, :, None] * (betas[None, :, None] * state[:, 1:, :] + (1.0 - betas[None, :, None]) * phi_k)
+        state_transported = state.at[:, :-1, :].add(msg)
+
+        st_f32 = state_transported.astype(jnp.float32)
+        var = jnp.mean(jnp.square(st_f32), axis=-1, keepdims=True)
+        h = (st_f32 * jax.lax.rsqrt(var + 1e-6) * params["core.intra_norms.weight"][None, :, :].astype(jnp.float32)).astype(st_dtype)
+        gate = jax.nn.silu(jnp.einsum("bkd,kde->bke", h, params["core.intra_swiglu.w_gate"]))
+        val = jnp.einsum("bkd,kde->bke", h, params["core.intra_swiglu.w_val"])
+        down = jnp.einsum("bke,ked->bkd", gate * val, params["core.intra_swiglu.w_down"])
+        return (state_transported + down * params["core.shell_gains"][None, :, None].astype(st_dtype)).astype(st_dtype)
+
     # 1. Batched Intra-shell Pre-Norm across all K shells simultaneously (float32 accumulation)
     state_f32 = state.astype(jnp.float32)
     var = jnp.mean(jnp.square(state_f32), axis=-1, keepdims=True)
@@ -805,6 +834,21 @@ def deliberate_step(
     return state_next.astype(st_dtype)
 
 
+def _init_sensory_shell_state_jax(
+    prompt_vec: jnp.ndarray,
+    num_shells: int,
+    config: Optional[ModelConfigV5],
+    dtype: Any,
+) -> jnp.ndarray:
+    """Initialize concentric shell state from sensory centroid at S0/radial-profile ('core') or S_{K-1} ('outer')."""
+    B, D = prompt_vec.shape
+    entry_shell = str(getattr(config, "sensory_entry_shell", "core")).lower() if config is not None else "core"
+    if entry_shell == "outer":
+        return jnp.zeros((B, num_shells, D), dtype=dtype).at[:, -1, :].set(prompt_vec.astype(dtype))
+    radial_profile = (jnp.arange(1, num_shells + 1, dtype=jnp.float32) / float(num_shells))[None, :, None]
+    return (jnp.broadcast_to(prompt_vec[:, None, :], (B, num_shells, D)).astype(jnp.float32) * radial_profile).astype(dtype)
+
+
 def deliberate_cycles_jax(
     params: Dict[str, jnp.ndarray],
     state: jnp.ndarray,
@@ -825,14 +869,16 @@ def deliberate_cycles_jax(
     init_scale = jnp.sqrt(jnp.sum(jnp.square(state.astype(jnp.float32)), axis=-1, keepdims=True) + 1e-8).astype(state.dtype)
     preserve_shell_clamp = bool(getattr(config, "preserve_shell_norm_clamp", True)) if config is not None else True
     target_scale = init_scale if preserve_shell_clamp else jnp.mean(init_scale, axis=1, keepdims=True)
-    use_contract = bool(getattr(config, "use_contractive_deliberation", True)) if config is not None else False
+    use_sync_cascade = bool(getattr(config, "use_sync_inward_cascade", False)) if config is not None else False
+    use_contract = (not use_sync_cascade) and (bool(getattr(config, "use_contractive_deliberation", True)) if config is not None else False)
     delib_decay = float(getattr(config, "contractive_delib_decay", 0.75)) if config is not None else 0.75
     if config is None:
         use_adapt = False
         cycles = 4
     else:
-        use_adapt = bool(getattr(config, "use_adaptive_thinking", False)) and ("core.halting_gate.weight" in params)
-        cycles = int(getattr(config, "max_thinking_cycles", getattr(config, "thinking_cycles", 4))) if use_adapt else int(getattr(config, "thinking_cycles", 4))
+        use_adapt = (not use_sync_cascade) and bool(getattr(config, "use_adaptive_thinking", False)) and ("core.halting_gate.weight" in params)
+        base_cycles = int(getattr(config, "max_thinking_cycles", getattr(config, "thinking_cycles", 4))) if use_adapt else int(getattr(config, "thinking_cycles", 4))
+        cycles = max(base_cycles, K - 1) if use_sync_cascade else base_cycles
 
     def _apply_probe(curr_s, step_idx):
         if sensory_kv is not None and "core.deliberation_probe.weight" in params and getattr(config, "use_deliberation_probe", False):
@@ -860,7 +906,12 @@ def deliberate_cycles_jax(
             retrieved = jnp.matmul(attn_p, values)
             retrieved = jnp.swapaxes(retrieved, 1, 2).reshape(B, D)
             retrieved_normed = rms_norm(retrieved, params["core.deliberation_probe_norm.weight"])
-            if getattr(config, "use_dual_evidence_grounding", True) and "core.evidence_core_gate" in params:
+            entry_shell = str(getattr(config, "sensory_entry_shell", "core")).lower() if config is not None else "core"
+            if entry_shell == "outer":
+                scale = float(getattr(config, "sensory_evidence_core_scale", 0.05))
+                state_mantle = curr_s[:, -1:, :] + scale * retrieved_normed[:, None, :]
+                return jnp.concatenate([curr_s[:, :-1, :], state_mantle], axis=1)
+            elif getattr(config, "use_dual_evidence_grounding", True) and "core.evidence_core_gate" in params:
                 beta_core = jnp.tanh(params.get("core.evidence_core_gate", jnp.zeros(1, dtype=jnp.float32))).astype(curr_s.dtype)
                 scale = float(getattr(config, "sensory_evidence_core_scale", 0.05))
                 state_core = curr_s[:, :1, :] + beta_core * scale * retrieved_normed[:, None, :]
@@ -1312,9 +1363,8 @@ def training_rollout(
     vocab_size = config.vocab_size if config is not None else 32000
     thinking_cycles = config.thinking_cycles if config is not None else 4
 
-    # Initial concentric state with radial laminar depth profile ensuring all shells receive signal
-    radial_profile = (jnp.arange(1, num_shells + 1, dtype=jnp.float32) / float(num_shells))[None, :, None]
-    state = (jnp.broadcast_to(prompt_flux[:, None, :], (B, num_shells, surface_dim)).astype(jnp.float32) * radial_profile).astype(target_dtype)
+    # Initial concentric state (core radial profile or outer S_{K-1} entry)
+    state = _init_sensory_shell_state_jax(prompt_flux, num_shells, config, target_dtype)
 
     # Subconscious deliberation cycles with Adaptive Computation Time (ACT)
     state, ponder_cost, energy_loss = deliberate_cycles_jax(
@@ -1658,8 +1708,13 @@ def training_rollout(
                 tot_bt,
             )
 
+            entry_shell = str(getattr(config, "sensory_entry_shell", "core")).lower()
+
             def _couple_step(bs_c, tf_c):
-                coupled = bs_c + (0.1 * tf_c[:, None, :] * rad_prof)
+                if entry_shell == "outer":
+                    coupled = bs_c.at[:, -1, :].add(0.1 * tf_c)
+                else:
+                    coupled = bs_c + (0.1 * tf_c[:, None, :] * rad_prof)
                 st_out = deliberate_step(params, coupled, buffers, config=config)
                 c0 = transform_spectral_core_jax(st_out[:, 0, :], params, config) if use_cent_readout else st_out[:, 0, :]
                 sf = ((1.0 - encephalization_alpha) * st_out[:, 15, :] + encephalization_alpha * st_out[:, -1, :]) if num_shells > 16 else st_out[:, -1, :]
@@ -2174,8 +2229,7 @@ def generate_causal_prefill_jax(
     s_flux, (pk, pv), sens_k_buf, sens_v_buf = _encode_sensory_cached_step(
         params, bos, jnp.array(0, dtype=jnp.int32), sens_k_buf, sens_v_buf, init_sens_mask, config=config
     )
-    radial_profile = (jnp.arange(1, config.num_shells + 1, dtype=jnp.float32) / float(config.num_shells))[None, :, None]
-    state = (jnp.broadcast_to(s_flux[:, 0:1, :], (B, config.num_shells, config.surface_dim)).astype(jnp.float32) * radial_profile).astype(dtype)
+    state = _init_sensory_shell_state_jax(s_flux[:, 0, :], config.num_shells, config, dtype)
     state, _, _ = deliberate_cycles_jax(
         params, state, buffers, config=config, is_training=False, sensory_kv=(pk, pv), return_energy=True
     )
@@ -2544,8 +2598,7 @@ def generate_tri_stream_jax(
     vocab_size = config.vocab_size
     thinking_cycles = config.thinking_cycles
 
-    radial_profile = (jnp.arange(1, num_shells + 1, dtype=jnp.float32) / float(num_shells))[None, :, None]
-    state = (jnp.broadcast_to(prompt_centroid[:, None, :], (B, num_shells, surface_dim)).astype(jnp.float32) * radial_profile).astype(target_dtype)
+    state = _init_sensory_shell_state_jax(prompt_centroid, num_shells, config, target_dtype)
     state, _ = deliberate_cycles_jax(
         params, state, buffers, config=config, is_training=False, sensory_kv=(sensory_keys, sensory_values)
     )

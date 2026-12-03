@@ -445,6 +445,7 @@ class VolumetricSpheroidCoreV5(nn.Module):
         use_outward_only_topology: bool = False,
         prohibit_adjacent_outward: bool = True,
         outward_skip_min_delta: int = 2,
+        use_sync_inward_cascade: bool = False,
     ):
         super().__init__()
         self.num_shells = num_shells
@@ -458,6 +459,7 @@ class VolumetricSpheroidCoreV5(nn.Module):
         self.use_outward_only_topology = use_outward_only_topology
         self.prohibit_adjacent_outward = prohibit_adjacent_outward
         self.outward_skip_min_delta = outward_skip_min_delta
+        self.use_sync_inward_cascade = use_sync_inward_cascade
 
         # Mixture-of-Axonal-Tracts (MoT) dynamic routing gate
         if use_sparse_mot:
@@ -513,6 +515,21 @@ class VolumetricSpheroidCoreV5(nn.Module):
         # Efference copy projection from motor area back into subcortical core (Shell 0)
         self.efference_gate = nn.Linear(surface_dim, surface_dim, bias=False)
         self.dropout = nn.Dropout(dropout)
+
+        # Synchronous inward cascade connectors: M_k(x) = alpha_k * [beta_k * x + (1 - beta_k) * Phi_k(RMSNorm(x))]
+        if self.use_sync_inward_cascade and num_shells >= 2:
+            self.sync_inward_norm = RMSNorm(surface_dim)
+            self.sync_inward_phi = nn.ModuleList([
+                SwiGLU(surface_dim, hidden_features=surface_dim, out_features=surface_dim)
+                for _ in range(num_shells - 1)
+            ])
+            self.sync_inward_alpha = nn.Parameter(torch.full((num_shells - 1,), -2.4, dtype=torch.float32))
+            self.sync_inward_beta = nn.Parameter(torch.zeros(num_shells - 1, dtype=torch.float32))
+        else:
+            self.sync_inward_norm = None
+            self.sync_inward_phi = None
+            self.sync_inward_alpha = None
+            self.sync_inward_beta = None
 
     @staticmethod
     def _generate_small_world_tracts(
@@ -663,6 +680,29 @@ class VolumetricSpheroidCoreV5(nn.Module):
 
     def _deliberate_step_impl(self, state: torch.Tensor) -> torch.Tensor:
         B, K, D = state.shape
+        if getattr(self, "use_sync_inward_cascade", False) and self.sync_inward_phi is not None:
+            # Synchronous inward transport: S_{k+1}^(t) -> S_k^(t) via M_k(x) = alpha_k * [beta_k * x + (1 - beta_k) * Phi_k(RMSNorm(x))]
+            alphas = torch.sigmoid(self.sync_inward_alpha).to(state.dtype)
+            betas = torch.sigmoid(self.sync_inward_beta).to(state.dtype)
+            normed = self.sync_inward_norm(state)
+            inward_flux: List[torch.Tensor] = []
+            for k in range(K - 1):
+                x_kp1 = state[:, k + 1, :]
+                phi_k = self.sync_inward_phi[k](normed[:, k + 1, :])
+                msg_k = alphas[k] * (betas[k] * x_kp1 + (1.0 - betas[k]) * phi_k)
+                inward_flux.append(msg_k)
+            inward_flux.append(torch.zeros_like(state[:, K - 1, :]))
+            state_transported = state + torch.stack(inward_flux, dim=1)
+
+            # Feedforward intra-shell SwiGLU processing follows inward transport; no shortcut bypasses
+            out_shells = []
+            for k in range(K):
+                s_k = state_transported[:, k, :]
+                h_k = self.intra_norms[k](s_k)
+                u_k = self.intra_shell_swiglu[k](h_k) * self.shell_gains[k]
+                out_shells.append(s_k + self.dropout(u_k))
+            return torch.stack(out_shells, dim=1)
+
         rad_scale = torch.clamp(self.radial_mix_scale, 0.01, 1.0).to(state.dtype)
         use_laminar = getattr(self, "use_laminar_transport", True) and hasattr(self, "laminar_in_gate") and self.laminar_in_gate is not None
         if use_laminar:
@@ -1661,6 +1701,7 @@ class DotyModel(nn.Module):
             use_outward_only_topology=getattr(self.config, "use_outward_only_topology", False),
             prohibit_adjacent_outward=getattr(self.config, "prohibit_adjacent_outward", True),
             outward_skip_min_delta=getattr(self.config, "outward_skip_min_delta", 2),
+            use_sync_inward_cascade=getattr(self.config, "use_sync_inward_cascade", False),
         )
 
         # 3. Premotor Motor Decoder with Affine-Tied Head
@@ -1791,6 +1832,18 @@ class DotyModel(nn.Module):
         pooled = torch.sum(flux.float() * weights.unsqueeze(-1), dim=1) / denom
         return pooled.to(flux.dtype)
 
+    def _init_sensory_shell_state(self, prompt_centroid: torch.Tensor) -> torch.Tensor:
+        """Initialize concentric shell state from sensory centroid at S0/radial-profile ('core') or S_{K-1} ('outer')."""
+        B, D = prompt_centroid.shape
+        K = self.config.num_shells
+        entry_shell = str(getattr(self.config, "sensory_entry_shell", "core")).lower()
+        if entry_shell == "outer":
+            state = torch.zeros((B, K, D), device=prompt_centroid.device, dtype=prompt_centroid.dtype)
+            state[:, -1, :] = prompt_centroid
+            return state
+        radial_profile = (torch.arange(1, K + 1, device=prompt_centroid.device, dtype=torch.float32) / float(K)).view(1, -1, 1)
+        return (prompt_centroid.unsqueeze(1).repeat(1, K, 1).float() * radial_profile).to(prompt_centroid.dtype)
+
     def _apply_deliberation_probe(
         self,
         state: torch.Tensor,
@@ -1826,7 +1879,12 @@ class DotyModel(nn.Module):
         retrieved = torch.matmul(attn_p, values).transpose(1, 2).contiguous().view(B, D)
         ret_normed = self.deliberation_probe_norm(retrieved)
 
-        if getattr(self.config, "use_dual_evidence_grounding", True) and hasattr(self, "evidence_core_gate") and self.evidence_core_gate is not None:
+        entry_shell = str(getattr(self.config, "sensory_entry_shell", "core")).lower()
+        if entry_shell == "outer":
+            scale = getattr(self.config, "sensory_evidence_core_scale", 0.05)
+            state_mantle = state[:, -1:, :] + scale * ret_normed.unsqueeze(1)
+            return torch.cat([state[:, :-1, :], state_mantle], dim=1)
+        elif getattr(self.config, "use_dual_evidence_grounding", True) and hasattr(self, "evidence_core_gate") and self.evidence_core_gate is not None:
             beta_core = torch.tanh(self.evidence_core_gate).to(state.dtype)
             scale = getattr(self.config, "sensory_evidence_core_scale", 0.05)
             state_core = state[:, :1, :] + beta_core * scale * ret_normed.unsqueeze(1)
@@ -2016,15 +2074,15 @@ class DotyModel(nn.Module):
                 prompt_centroid = self._recency_weighted_pool(sensory_flux)
 
         # 2. State Initialization: Radial laminar depth profile ensuring all shells receive signal
-        radial_profile = (torch.arange(1, self.config.num_shells + 1, device=dev, dtype=torch.float32) / float(self.config.num_shells)).view(1, -1, 1)
-        state = (prompt_centroid.unsqueeze(1).repeat(1, self.config.num_shells, 1).float() * radial_profile).to(prompt_centroid.dtype)
+        state = self._init_sensory_shell_state(prompt_centroid)
 
         # 3. Subconscious Deliberation Cycles with Memory Probing, Contractive State Estimation & Adaptive Halting
-        use_adapt = self.config.use_adaptive_thinking and self.halting_gate is not None
-        cycles = self.config.max_thinking_cycles if use_adapt else self.config.thinking_cycles
+        use_sync_cascade = bool(getattr(self.config, "use_sync_inward_cascade", False))
+        use_adapt = (not use_sync_cascade) and self.config.use_adaptive_thinking and self.halting_gate is not None
+        cycles = max(self.config.thinking_cycles, self.config.num_shells - 1) if use_sync_cascade else (self.config.max_thinking_cycles if use_adapt else self.config.thinking_cycles)
         energy_loss = torch.tensor(0.0, device=dev)
         halt_loss = torch.tensor(0.0, device=dev)
-        use_contract = getattr(self.config, "use_contractive_deliberation", True)
+        use_contract = (not use_sync_cascade) and getattr(self.config, "use_contractive_deliberation", True)
         delib_decay = getattr(self.config, "contractive_delib_decay", 0.75)
         init_scale = state.norm(p=2, dim=-1, keepdim=True) + 1e-8
         target_scale = init_scale if getattr(self.config, "preserve_shell_norm_clamp", True) else init_scale.mean(dim=1, keepdim=True)
@@ -2424,8 +2482,7 @@ class DotyModel(nn.Module):
             prompt_centroid = self._recency_weighted_pool(sensory_flux, safe_mask)
 
         # 2. State Initialization: Radial laminar depth profile ensuring all shells receive signal
-        radial_profile = (torch.arange(1, self.config.num_shells + 1, device=dev, dtype=torch.float32) / float(self.config.num_shells)).view(1, -1, 1)
-        state = (prompt_centroid.unsqueeze(1).repeat(1, self.config.num_shells, 1).float() * radial_profile).to(prompt_centroid.dtype)
+        state = self._init_sensory_shell_state(prompt_centroid)
 
         use_contract = getattr(self.config, "use_contractive_deliberation", True)
         delib_decay = getattr(self.config, "contractive_delib_decay", 0.75)
@@ -2592,8 +2649,7 @@ class DotyModel(nn.Module):
         prompt_valid_mask = torch.ones((B, 1), dtype=torch.bool, device=dev)
         prompt_centroid = sensory_flux[:, 0, :]
 
-        radial_profile = (torch.arange(1, self.config.num_shells + 1, device=dev, dtype=torch.float32) / float(self.config.num_shells)).view(1, -1, 1)
-        state = (prompt_centroid.unsqueeze(1).repeat(1, self.config.num_shells, 1).float() * radial_profile).to(prompt_centroid.dtype)
+        state = self._init_sensory_shell_state(prompt_centroid)
 
         use_contract = getattr(self.config, "use_contractive_deliberation", True)
         delib_decay = getattr(self.config, "contractive_delib_decay", 0.75)
@@ -2978,8 +3034,7 @@ class DotyModel(nn.Module):
         emit_act = gate_act_val >= 0.45
         emit_ans = gate_ans_val >= 0.35
 
-        radial_profile = (torch.arange(1, self.config.num_shells + 1, device=dev, dtype=torch.float32) / float(self.config.num_shells)).view(1, -1, 1)
-        state = (prompt_centroid.unsqueeze(1).repeat(1, self.config.num_shells, 1).float() * radial_profile).to(prompt_centroid.dtype)
+        state = self._init_sensory_shell_state(prompt_centroid)
 
         cycles = self.config.thinking_cycles
         use_contract = getattr(self.config, "use_contractive_deliberation", True)
@@ -3271,6 +3326,7 @@ def infer_v5_config_from_state_dict(
         cfg_kwargs["top_k_resonance"] = int(meta.get("top_k_resonance", 16))
         cfg_kwargs["use_deliberation_probe"] = bool("core.deliberation_probe.weight" in raw_state or "deliberation_probe.weight" in raw_state)
         cfg_kwargs["use_adaptive_thinking"] = bool("core.halting_gate.weight" in raw_state or "halting_gate.weight" in raw_state)
+        cfg_kwargs["use_sync_inward_cascade"] = bool("volumetric_core.sync_inward_alpha" in raw_state or "core.sync_inward_alpha" in raw_state)
         cfg_kwargs["use_sparse_mot"] = False
         cfg_kwargs["use_energy_regularization"] = False
     elif saved_cfg is None and raw_state:

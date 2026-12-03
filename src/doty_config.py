@@ -92,6 +92,7 @@ class DotyConfig:
     z_loss_weight: float = 0.0                 # Logit Z-loss regularizer
     use_bidirectional_tracts: bool = True      # Bidirectional Option B tracts (V5.1)
     use_sequential_cascade: bool = False       # Sequential K-1 -> 0 shell cascade
+    use_sync_inward_cascade: bool = False      # Synchronous (K-1)-hop inward cascade with mixed identity+SwiGLU connectors
     use_sensory_core_coupling: bool = False    # Per-token sensory-core coupling without recurrent h_t drift
     use_parallel_plan_scan: bool = False       # Parallel associative scan for plan recurrence
     preserve_shell_norm_clamp: bool = False    # Disabled in V5.1
@@ -101,6 +102,8 @@ class DotyConfig:
     outward_skip_min_delta: int = 2            # Minimum shell jump (dst - src >= delta) for outward shortcut tracts
     # Optional per-shell / banded pyramid widths: (d_0, d_1, ..., d_{K-1})
     shell_dims: Optional[Tuple[int, ...]] = None
+    # Sensory entry shell: "core" (legacy S0/radial profile) or "outer" (S_{K-1} outer-entry -> S_0 readout)
+    sensory_entry_shell: str = "core"
 
     def get_shell_dims(self) -> Tuple[int, ...]:
         """Returns per-shell widths; defaults to uniform surface_dim across num_shells."""
@@ -122,6 +125,22 @@ DOTY_PRESETS: Dict[str, Dict[str, Any]] = {
         "use_outward_only_topology": True,
         "prohibit_adjacent_outward": True,
         "outward_skip_min_delta": 2,
+    },
+    "doty_radial_micro": {
+        "surface_dim": 384,
+        "radial_dim": 192,
+        "num_shells": 8,
+        "num_shortcut_tracts": 20,
+        "num_heads": 6,
+        "top_k_tracts": 10,
+        "thinking_cycles": 4,
+        "phase_scale": 2.0,
+        "use_outward_only_topology": False,
+        "use_laminar_transport": True,
+        "use_bidirectional_tracts": True,
+        "use_centralized_readout": True,
+        "use_shell_tap": False,
+        "sensory_entry_shell": "outer",
     },
     "doty_small": {
         "surface_dim": 768,
