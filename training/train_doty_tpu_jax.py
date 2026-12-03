@@ -60,6 +60,7 @@ except Exception:
 
 os.environ.setdefault("PJRT_DEVICE", "CPU")
 os.environ.setdefault("TORCH_XLA_DISABLE_DISTRIBUTED", "1")
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
 
 try:
     import torch

@@ -18,6 +18,10 @@ import argparse
 import os
 import sys
 
+# Keep PyTorch CPU-only for .pt checkpoint I/O so JAX owns the TPU and torch_tpu doesn't autoload.
+os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+os.environ.setdefault("PJRT_DEVICE", "CPU")
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
